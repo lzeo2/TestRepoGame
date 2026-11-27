@@ -17,7 +17,7 @@ import {blastLimits,createOrdnance,validExplosion} from './ordnance.js';
 import {createOrdnanceView} from './ordnance-view.js';
 import {createAtmosphere} from './atmosphere.js';
 import {createAtmosphereView} from './atmosphere-view.js';
-import {createHeadlightsView} from './headlights-view.js';
+import {createHeadlightsView,createTrafficHeadlightsView} from './headlights-view.js';
 import {createPoliceSupportView} from './police-support-view.js';
 import {createPoliceStations} from './police-stations.js';
 import {createPoliceStationView} from './police-station-view.js';
@@ -200,7 +200,7 @@ let signalsView,equipment,equipmentView;
 let roadGuidanceView;
 const guidance=createRouteGuidance();
 let guidanceRoute=null,guideState=null,airGuideState=null,followYoober=false,followCourier=false;
-let trafficView,storefrontsView,shoppingView,campusView,civicView,noodleShopView,civicExtrasView;
+let trafficView,trafficHeadlightsView,storefrontsView,shoppingView,campusView,civicView,noodleShopView,civicExtrasView;
 let interiors,interiorScene,interiorView,indoorActorView,campaign,terrainSampler,gymEntry;
 let missionCheckpoint=null;
 const MISSION_FAILURE_HOLD=1.6,MISSION_FAILURE_FADE=.8;
@@ -220,6 +220,7 @@ const handledVehicleBlasts=new WeakSet();
 const burglary=createBurglary({canApproach:(entry,ctx)=>!interiors.active&&visible(ctx.pose,entry)});
 const droneInput={forward:0,right:0,lift:0,yaw:0,body:null,paused:false,interiorId:null};
 function headlightsEnabled(hour){return headlightsOverride??(hour<7||hour>=18);}
+function headlightsDarkness(hour){return hour<7?Math.max(0,Math.min(1,(7-hour)/2)):Math.max(0,Math.min(1,(hour-18)/2));}
 function toggleHeadlights(){headlightsOverride=!headlightsEnabled(atmosphere.snapshot().hour);viewRevision++;}
 function utilityContext(){
   const context=careerContext(),jammerPoint={...context.pose,interiorId:interiors.active?.id||null};
@@ -4125,7 +4126,7 @@ function animate(time) {
   ordnanceView?.update(ordnance.snapshot(),effectFocus,{interiorId:null});
   indoorOrdnanceView?.update(ordnance.snapshot(),p,{interiorId:interiors.active?.id||null});
   vehicleDamageView?.update(vehicleDamage.snapshot(),playerMesh,{interiorId:roomId,npcFires:roomId?[]:vehicleFires.snapshot(effectFocus)});
-  headlightsView?.update(simulation.player,{enabled:!aircraft?.active&&gameplay.state.mode==='vehicle'&&headlightsEnabled(atmosphere.snapshot().hour),interiorId:interiors.active?.id||null});
+  headlightsView?.update(simulation.player,{enabled:!aircraft?.active&&gameplay.state.mode==='vehicle'&&headlightsEnabled(atmosphereNight.hour),interiorId:interiors.active?.id||null,dark:headlightsDarkness(atmosphereNight.hour)});
   policeSupportView?.update(gameplay.policeSupport(),activeDt,{interior:!!interiors.active});
   jetpackView?.update(drawnActor,jetpack);
   if(!interiors.active){
@@ -4139,6 +4140,7 @@ function animate(time) {
   const car=simulation.player;
   nitroView?.update(playerMesh,BY_ID[car.modelId],started&&gameplay.state.mode==='vehicle'&&!gameplay.state.passenger&&simulation.driving.nitroActive,activeDt);
   trafficView?.update(p,{lowGraphics:quality!=='standard'});
+  trafficHeadlightsView?.update(simulation.traffic,{enabled:!paused()&&headlightsEnabled(atmosphereNight.hour)&&!aircraft?.active});
   updateAbandonedMeshes(p, activeDt);
   busView?.update(buses.vehicles,p);servicesView?.update(p);signalsView?.update(simulation.trafficLights.heads,p);
   lightRailView?.update(lightRail.vehicles,p);
@@ -4689,6 +4691,7 @@ async function boot() {
   servicesView=compatibility?{update(){},dispose(){},stats:{}}:createServicesView(scene,world.heightAt);
   storefrontsView=compatibility?{update(){},dispose(){},stats:{}}:createStorefrontsView(scene,world.heightAt,{excludeIds:[NOODLE_SHOP_ID]});
   trafficView=compatibility?{update(){},dispose(){},stats:{}}:createTrafficView(scene,world.heightAt,simulation.traffic,{vehicleHeightAt:world.vehicleHeightAt});
+  trafficHeadlightsView=compatibility?emptyView():createTrafficHeadlightsView(scene,{heightAt:world.heightAt,vehicleHeightAt:world.vehicleHeightAt});
   shoppingView=compatibility?emptyView():createShoppingView(scene,map,world.heightAt);
   busView=compatibility?{update(){},dispose(){},stats:{}}:createBusView(scene,world.heightAt,{vehicleHeightAt:world.vehicleHeightAt});
   cityUI=createCityUI({document,getState:cityState,onAction:cityAction,onRoute:point=>{if(point)routeTo(point);closeDialogs();},onOpen:()=>{closeDialogs();clearInput();},onClose:()=>{clearInput();renderer?.domElement.focus();}});
@@ -4790,7 +4793,7 @@ window.addEventListener('pagehide', event => {
   if (audio) { audio.engine.dispose(); audio.context.close().catch(error => console.warn('Could not release audio:', error.message)); }
   parkedView?.dispose(); parkedView = null;
   for (const resource of parkedResources) resource.dispose();
-  activityUI.dispose();streetUI?.dispose(); actorView?.dispose(); landmarkView?.dispose();busView?.dispose();occupantsView?.dispose();servicesView?.dispose();trafficView?.dispose();storefrontsView?.dispose();
+  activityUI.dispose();streetUI?.dispose(); actorView?.dispose(); landmarkView?.dispose();busView?.dispose();occupantsView?.dispose();servicesView?.dispose();trafficView?.dispose();trafficHeadlightsView?.dispose();storefrontsView?.dispose();
   dealerView?.dispose();rideView?.dispose();resetDelivery();rideService?.reset();signalsView?.dispose();roadGuidanceView?.dispose();equipmentView?.dispose();equipment?.reset();
   policeRooms.clear();cutscenes.cancel();pendingCutscene=null;missionRing?.geometry.dispose();missionRing?.material.dispose();
   stopMini();roomPeopleView?.dispose();microView?.dispose();civicExtrasView?.dispose();
