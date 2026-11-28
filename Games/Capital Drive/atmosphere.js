@@ -15,8 +15,9 @@ function color(a, b, weight) {
 
 export function createAtmosphere() {
   let elapsed = 0;
+  let hourOverride = null;
   function snapshot() {
-    const hour = (15 + elapsed * 24 / DAY_SECONDS) % 24;
+    const hour = hourOverride ?? (15 + elapsed * 24 / DAY_SECONDS) % 24;
     const angle = (hour - 6) / 24 * Math.PI * 2, elevation = Math.sin(angle);
     const daylight = smooth((elevation + .12) / .52), twilight = clamp(1 - Math.abs(elevation) / .32);
     const weatherPhase = elapsed % (WEATHER_SECONDS * STATES.length), index = Math.floor(weatherPhase / WEATHER_SECONDS);
@@ -45,5 +46,5 @@ export function createAtmosphere() {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Atmosphere dt must be finite and nonnegative.');
     // Both weather and the day repeat exactly within this bounded phase.
     elapsed = (elapsed + dt % DAY_SECONDS) % DAY_SECONDS;
-  }, snapshot, reset() { elapsed = 0; } };
+  }, snapshot, reset() { elapsed = 0; }, setPhotoHour(h) { hourOverride = h; } };
 }

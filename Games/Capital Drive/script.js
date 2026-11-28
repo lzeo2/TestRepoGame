@@ -165,6 +165,7 @@ import {createStealthContractsView} from './stealth-contracts-view.js';
 import {createWatercraft,WATERCRAFT_OFFERS} from './watercraft.js';
 import {createWatercraftView} from './watercraft-view.js';
 
+const PHOTO_PARAMS = new URLSearchParams(location.search), PHOTO_MODE = PHOTO_PARAMS.get('photo') === '1', PHOTO_HOUR = Math.min(24, Math.max(0, Number(PHOTO_PARAMS.get('hour')) || 0));
 const ALL_STORES=[...MAPPED_STORES,...EXTRA_STORES];
 const $ = id => document.getElementById(id);
 const campaignRadio=createCampaignRadio($('campaign-radio'));
@@ -501,6 +502,7 @@ function pulseCameras(){
 }
 let ordnance,ordnanceView,indoorOrdnanceView,atmosphereView,airportView,defenceDepotView,vehicleDamageView,playerCarKey=0,fireWarningKey=null;
 const heroPowers=createHeroPowers(),atmosphere=createAtmosphere(),vehicleDamage=createVehicleDamage();
+PHOTO_MODE && atmosphere.setPhotoHour(PHOTO_HOUR);
 let stationDamage=null;
 const vehicleFires=createVehicleFires({resolve:vehicleForGunfire,
   damage:(id,amount)=>typeof id==='string'&&id.startsWith('pump:')?stationDamage?.burn(id,amount)===true:damageWorldVehicle(id,amount),
@@ -589,7 +591,7 @@ function syncTutorial(){
     'enter-car':'Walk beside your car and tap USE to get in.',drive:'Push the left stick up to drive at least 10 metres.',brake:'Pull the left stick down to brake until you stop.',
     phone:'Tap Phone to open your phone.','map-route':'Tap Map, choose a destination and set a route.',shops:'Tap Pause, then Shops & gym to see nearby services.',jobs:'Tap Jobs to see your available work.'};
   const instruction=coarse?touchInstructions[snapshot.step]||snapshot.instruction:snapshot.instruction;
-  if(tutorial.drainEvents().length){
+  if(tutorial.drainEvents().length&&!PHOTO_MODE){
     try{localStorage.setItem(TUTORIAL_KEY,JSON.stringify(tutorial.serialize()));}
     catch{$('tutorial-save-status').textContent='Tutorial progress could not be saved. You can still play.';}
   }
@@ -2630,7 +2632,7 @@ $('campaign-start').addEventListener('click',()=>{
 $('campaign-cancel').addEventListener('click',()=>{endCampaignAttempt();clearRecon();finishDeveloperPreview(true);openCampaign();});
 $('campaign-resume').addEventListener('click',closeDialogs);
 function saveCareer() {
-  if (clearingProgress || careerError || isSandbox() || !started || missionCheckpoint || skylineLease) return;
+  if (clearingProgress || careerError || isSandbox() || !started || missionCheckpoint || skylineLease || PHOTO_MODE) return;
   const owned = progression.state.ownedVehicles.find(car => car.id === gameplay.state.vehicle.modelId);
   if (owned && !gameplay.state.vehicle.stolen&&!gameplay.state.vehicle.rented&&!developerReturn) { owned.health = gameplay.state.vehicleHealth; owned.color = selectedPaint; }
   try { captureCareerInventory();captureActiveProtagonist();localStorage.setItem(CAREER_KEY, JSON.stringify({...progression.serialize(),trainingProfiles:training.serialize(),campaign:developerReturn?.campaign||campaign.serialize(),protagonists:protagonists.serialize(),nitroFuel:simulation.driving.nitroFuel,
@@ -2818,7 +2820,7 @@ $('start-button').addEventListener('click', () => {
   destination = null; route = []; lastJobTarget = ''; mapSelection = null;
   pedestrians.resetPopulation(focus()); refreshModeUI(); streetUI.refresh();
   started = true; setGameControls(true);$('start-panel').hidden = true; document.body.classList.remove('intro-open');
-  if($('guided-tutorial').checked){if(tutorial.snapshot().status==='active'){tutorial.resume(tutorialContext());tutorialRunning=true;tutorialVisible=true;syncTutorial();}else startTutorial();}
+  if($('guided-tutorial').checked&&!PHOTO_MODE){if(tutorial.snapshot().status==='active'){tutorial.resume(tutorialContext());tutorialRunning=true;tutorialVisible=true;syncTutorial();}else startTutorial();}
   else{tutorial.skip();tutorialRunning=false;tutorialVisible=false;syncTutorial();}
   syncPlayerAppearance();
   if(!isSandbox())saveCareer();
@@ -4740,6 +4742,42 @@ async function boot() {
   $('graphics-test').disabled = compatibility;
   $('graphics-test').hidden = compatibility;
   renderCharacterChoices();
+  if (PHOTO_MODE) {
+    selectedGameMode = 'street';
+    renderCharacterChoices();
+    queueMicrotask(() => {
+      if ($('start-button').disabled) return;
+      $('start-button').click();
+      if (started) return;
+      // Mirror of the street start path in the start-button handler; only runs if its guards rejected the click.
+      try {
+        finishGraphicsTest();
+        jetpack?.reset(gameplay.state);cockpitCamera=false;
+        cutscenes.cancel();cutscenes.drainEvents();pendingCutscene=null;cutsceneAnchor=null;setCutsceneVisible(false);
+        carRental?.recover();
+        if(!isSandbox())careerNitro=simulation.driving.nitroFuel;
+        gameMode = selectedGameMode;
+        burglary.reset();resetCampaignWorld();lightRail?.reset();heists?.cancel();depotTank?.reset();watercraft?.reset();clearInterior();micromobility?.reset();resetDelivery();rideService?.reset();equipment?.reset();followYoober=false; campaign.cancel();campaign.drainEvents();
+        simulation.reset(); restoreParkedCars();
+        if(!isSandbox())simulation.driving.nitroFuel=careerNitro;
+        gameplay.reset({ sandbox: isSandbox() });
+        buses?.reset();progression.cancelActivity();
+        streetDealers?.reset();
+        if(!isSandbox())for(const weapon of WEAPONS)if(progression.state.equipment[weapon.id])gameplay.addAmmo(weapon.starterAmmo,weapon.id);
+        if (progression.state.activeJob) progression.cancelJob();
+        const starter=isSandbox()?null:progression.prepareStarterVehicle(careerContext());
+        const owned=starter?.vehicle||progression.state.ownedVehicles.find(car=>car.id==='lantern');
+        applyPlayerVehicle({ modelId: 'lantern', color: owned?.color||'#e7e6df', health: isSandbox()?100:owned?.health??100 });
+        restoreCareerInventory();
+        destination = null; route = []; lastJobTarget = ''; mapSelection = null;
+        pedestrians.resetPopulation(focus()); refreshModeUI(); streetUI.refresh();
+        started = true; setGameControls(true); $('start-panel').hidden = true; document.body.classList.remove('intro-open');
+        tutorial.skip(); tutorialRunning = false; tutorialVisible = false; syncTutorial();
+        syncPlayerAppearance();
+        clearInput(); cameraReady = false; renderer.domElement.focus();
+      } catch (error) { started = false; $('start-panel').hidden = false; }
+    });
+  }
   // Read-only diagnostics for QA; no production state setters.
   window.capitalDriveSnapshot = () => Object.freeze({ ready: true, started, paused: paused(), gameMode,
     actorFeetY:gameplay.state.mode==='foot'&&!gameplay.state.passenger?playerFeetHeight():null,
