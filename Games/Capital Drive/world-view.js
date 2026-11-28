@@ -7,9 +7,21 @@ import { placeFoliage } from './foliage-placement.js';
 import { prepareWaterRing } from './water-contact.js';
 import { roadProfile, roadMarkingOffsets, isLakeBridgeRoad, bridgeDeckEdges, BRIDGE_DECK_BOTTOM, BRIDGE_DECK_TOP } from './road-network.js';
 import { retailDistrict, facesRetailStreet } from './districts.js';
-import { suburbCharacter } from './suburb-character.js';
+import { suburbCharacter, buildingEra } from './suburb-character.js';
 import { disusedBridgeScenery } from './disused-bridge.js';
 import { ROAD_TEXTURE_SIZE, SURFACE_TEXTURE_SIZE, ATLAS_INSET, ATLAS_SPAN, createRoadPixels, createSurfacePixels } from './exterior-materials.js';
+
+// Era window language reuses the existing bay instancing: only proportions
+// and pane-bar placement vary per era. No new textures or geometry.
+// ponytail: proportions only; add per-era frame geometry only if a capture
+// shows the shared bays reading wrong.
+const WINDOW_SHAPES = Object.freeze({
+  'sash-pairs': Object.freeze({ hw: 0.7, hh: 0.86 }),
+  'aluminum-pairs': Object.freeze({ hw: 0.95, hh: 0.62 }),
+  'two-pane': Object.freeze({ hw: 0.55, hh: 0.6 }),
+  'mullion': Object.freeze({ hw: 1.05, hh: 0.75 }),
+  'glazing-band': Object.freeze({ hw: 1.08, hh: 0.9 }),
+});
 
 // Metres, with east = +x and south = +z. All art is generated locally.
 const CHUNK_SIZE = 350;
@@ -82,7 +94,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
   const temporaryGeometry = [];
   const textures = [];
   const materials = [];
-  const counters = { lowGraphics, bufferBytes: 0, buildings: 0, trees: 0, treesNearSpawn: 0, shrubs: 0, foliageTriangles: 0, windows: 0, roofFacets: 0, texturedBuildings: 0, balconies: 0, signs: 0, roadSegments: 0, triangles: 0, chunks: 0, meshes: 0 };
+  const counters = { lowGraphics, bufferBytes: 0, buildings: 0, trees: 0, treesNearSpawn: 0, shrubs: 0, foliageTriangles: 0, windows: 0, roofFacets: 0, texturedBuildings: 0, balconies: 0, chimneys: 0, signs: 0, roadSegments: 0, triangles: 0, chunks: 0, meshes: 0 };
   const color = new THREE.Color();
   const matrix = new THREE.Matrix4();
   const normalMatrix = new THREE.Matrix3();
@@ -902,11 +914,14 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     const signedArea = points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
     const reverse = signedArea > 0;
     const character = suburbCharacter(map, x, z, building);
+    // Era record per building: documented district mix, deterministic by id.
+    const era = residential && !isSchool ? buildingEra(character, building.id ?? index) : null;
+    const eaveDepth = era ? era.eaves : 0.28;
     const apartment = /apartments/.test(building.type || '');
     const walls = isSchool ? 0xe0d2b4 : lowShop ? 0xd6c9ae : building.color || (residential ? character.walls[index % character.walls.length] : 0xc4bca9);
     const roofColor = isSchool ? 0x9f5943 : residential ? character.roofs[index % character.roofs.length] : 0x777d79;
     const wallKind = isSchool || index % 3 === 0 || !residential ? 1 : 0;
-    const pitched = !utility && (isSchool || residential && height < 10) && building.roof !== 'flat';
+    const pitched = !utility && (isSchool || residential && height < 10) && building.roof !== 'flat' && (!era || era.roofPitch > 0);
     const batch = batchAt(x, z);
     const floors = Math.min(8, Math.max(1, Math.floor((height + 0.2) / 3.1)));
     const windowColumns = points.map((a, i) => {
@@ -954,7 +969,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
         if (!passage) stripe(base, base + 0.26, 0.025, isSchool ? 0xb2a58a : 0x8a8172);
         stripe(base + height - 0.18, base + height + (lowShop ? 0.5 : 0.05), 0.1, isSchool ? 0xded4bc : lowShop ? 0xe0d5bf : 0xc1b9a6);
         const eave = [[a[0], base + height - 0.05, a[1]], [b[0], base + height - 0.05, b[1]],
-          [b[0] + nx * 0.28, base + height - 0.05, b[1] + nz * 0.28], [a[0] + nx * 0.28, base + height - 0.05, a[1] + nz * 0.28]];
+          [b[0] + nx * eaveDepth, base + height - 0.05, b[1] + nz * eaveDepth], [a[0] + nx * eaveDepth, base + height - 0.05, a[1] + nz * eaveDepth]];
         quad(batch, ...eave, 0x807c6d); quad(batch, ...eave.slice().reverse(), 0x807c6d);
       }
       if (utility || length < 3) continue;
@@ -969,10 +984,11 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       };
       for (let row = 0; row < floors; row++) for (let col = 0; col < columns; col++) {
         const displayWindow = retailFront && row===0;
+        const shape = era ? WINDOW_SHAPES[era.windowStyle] : null;
         const u = (col + 0.5) / columns * length, y = base + (isSchool ? 1.7 : displayWindow ? 1.5 : 1.9) + row * (isSchool ? 3.55 : 3.0);
-        const hw = Math.min(isSchool ? 1.0 : displayWindow ? 2.1 : shopping && row === 0 ? 1.25 : 0.82, length / columns * (displayWindow ? .44 : .34));
+        const hw = Math.min(isSchool ? 1.0 : displayWindow ? 2.1 : shopping && row === 0 ? 1.25 : shape ? shape.hw : 0.82, length / columns * (displayWindow ? .44 : .34));
         if (passage && y - 1.3 < footing) continue;
-        const hh = isSchool ? 0.95 : displayWindow ? 1.12 : shopping && row === 0 ? 1.2 : 0.72;
+        const hh = isSchool ? 0.95 : displayWindow ? 1.12 : shopping && row === 0 ? 1.2 : shape ? shape.hh : 0.72;
         if (simpleFacade) {
           bay(u, y, hw, hh, 0.055, [0x586b79, 0x71818a, 0x485c6c][(row + col + index) % 3]);
           counters.windows++;
@@ -980,8 +996,12 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
         }
         bay(u, y, hw + 0.09, hh + 0.1, 0.042, isSchool ? 0xe8dfc6 : 0xd4cec0);
         bay(u, y, hw, hh, 0.055, [0x586b79, 0x71818a, 0x485c6c][(row + col + index) % 3], true);
-        bay(u, y + hh * 0.57, hw, hh * 0.18, 0.058, 0xa4b3bb);
-        bay(u, y, 0.035, hh, 0.065, 0xc6c6b9);
+        // Pane bars follow the era record: sash pairs gain a second rail,
+        // two-pane cottages keep one, glazing bands drop the cross bars.
+        const style = era ? era.windowStyle : null;
+        if (style !== 'two-pane' && style !== 'glazing-band') bay(u, y + hh * 0.57, hw, hh * 0.18, 0.058, 0xa4b3bb);
+        if (style === 'sash-pairs') bay(u, y + hh * 0.2, hw, hh * 0.16, 0.058, 0xa4b3bb);
+        if (style !== 'glazing-band') bay(u, y, 0.035, hh, 0.065, 0xc6c6b9);
         if (isSchool) bay(u, y - 0.08, hw, 0.035, 0.068, 0xc9cbbb);
         // Streamed facade detail cannot depend on which districts loaded first.
         if (apartment && row > 0 && col % 2 === 0 && length > 6 && (streaming || counters.balconies < 3000)) {
@@ -1043,7 +1063,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       if (!pitched) return base + height;
       let distance = Infinity;
       for (let i = 0; i < points.length; i++) distance = Math.min(distance, segmentDistance(p[0], p[1], points[i], points[(i + 1) % points.length]));
-      return base + height + Math.min(isSchool ? 2.2 : 1.9, distance * (isSchool ? 0.48 : 0.42));
+      return base + height + Math.min(isSchool ? 2.2 : 1.9, distance * (isSchool ? 0.48 : era ? 0.42 * era.roofPitch : 0.42));
     };
     function roofTriangle(a, b, c, depth) {
       if (depth) {
@@ -1056,10 +1076,18 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       if (surfaceTriangle(x, z, ...vertices, roofColor, 2)) counters.roofFacets++;
     }
     for (const f of faces) roofTriangle(points[f[0]], points[f[1]], points[f[2]], pitched ? simpleFacade ? 1 : points.length <= 10 ? 2 : 1 : 0);
-    if (!simpleFacade && residential && !utility && index % 3 === 0) {
-      const top = roofHeight([x, z]);
-      primitive(box, x, top + 0.4, z, 0.55, 1.0, 0.65, 0x9c7b61);
-      primitive(box, x, top + 0.94, z, 0.7, 0.12, 0.8, 0x747366);
+    // Chimneys follow the era record instead of index%3: federation stacks
+    // read as central hearth mass, later pitched eras align one stack toward
+    // the longest (gable-end) wall. One box, LOD-gated by simpleFacade.
+    if (!simpleFacade && pitched && era && era.chimney.count) {
+      let cx = x, cz = z, best = 0;
+      if (!era.chimney.central) for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len > best) { best = len; cx = (a[0] + b[0]) / 2 * 0.75 + x * 0.25; cz = (a[1] + b[1]) / 2 * 0.75 + z * 0.25; }
+      }
+      const top = roofHeight([cx, cz]);
+      primitive(box, cx, top + 0.35, cz, 0.5, 1.1, 0.6, era.era === 'tile-federation' ? 0x92604b : 0x9c7b61);
+      counters.chimneys++;
     }
     const minX = Math.min(...points.map(p => p[0])), maxX = Math.max(...points.map(p => p[0]));
     const minZ = Math.min(...points.map(p => p[1])), maxZ = Math.max(...points.map(p => p[1]));
@@ -1077,7 +1105,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     deferSource(x, z, () => {
       const before = { ...counters };
       buildingView(building, index);
-      if (!owns(x, z)) for (const name of ['buildings', 'windows', 'roofFacets', 'texturedBuildings', 'balconies']) counters[name] = before[name];
+      if (!owns(x, z)) for (const name of ['buildings', 'windows', 'roofFacets', 'texturedBuildings', 'balconies', 'chimneys']) counters[name] = before[name];
     }, [Math.min(...xs)-2, Math.min(...zs)-2, Math.max(...xs)+2, Math.max(...zs)+2]);
   });
 

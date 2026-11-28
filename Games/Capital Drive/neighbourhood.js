@@ -1,7 +1,7 @@
 import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
 import { roadProfile } from './road-network.js';
 import { retailDistrict } from './districts.js';
-import { suburbCharacter, rearGarden } from './suburb-character.js';
+import { suburbCharacter, rearGarden, buildingEra } from './suburb-character.js';
 import { prepareWaterRing } from './water-contact.js';
 
 // Original procedural streetscape details, anchored to the supplied footprints.
@@ -307,15 +307,20 @@ export function createNeighbourhoodDetails(scene, map, heightAt, { lowGraphics =
     if (String(building.id).startsWith('osm-') && nearby(buildingIndex, f.x, f.z).some(b => String(b.id).startsWith('act-') && inside(f.x, f.z, b.points))) return;
     const isShop = shopping(f.x, f.z) && /commercial|retail|yes|apartments/.test(building.type || '');
     const character = suburbCharacter(map, f.x, f.z, building);
+    const era = buildingEra(character, building.id ?? seed);
     const apartment = /apartments/.test(building.type || '');
     const yaw = Math.atan2(f.nx, f.nz), tangentX = f.nz, tangentZ = -f.nx;
     const roadEdge = f.street.segment.width / 2;
     const gardenDistance = Math.min(f.distance - 2, roadEdge + (character.id === 'redhill' ? 8 : 6.5));
     const gx = f.street.x + f.nx * gardenDistance, gz = f.street.z + f.nz * gardenDistance;
     const floor = Math.max(...building.points.map(p => heightAt(...p))) + 0.12;
-    // A narrow pavement connects a real kerb to a real building face.
-    groundStrip([f.start.x, f.start.z], [f.face.x, f.face.z], isShop ? 1.8 : 2.8, seed % 3 ? PALETTE.concrete : 0xa39481);
-    stats.driveways++;
+    // A narrow pavement connects a real kerb to a real building face. The
+    // wide era driveway crossing (subdued bitumen or concrete) is only emitted
+    // where the era record expects one, and never on low detail.
+    const drive = !isShop && !lowGraphics && era.driveway === 'concrete';
+    groundStrip([f.start.x, f.start.z], [f.face.x, f.face.z], drive ? 2.8 : 1.8,
+      drive ? (era.era === 'tile-federation' ? (seed % 3 ? PALETTE.concrete : 0xa39481) : 0x5a5a52) : seed % 3 ? PALETTE.concrete : 0xa39481);
+    if (drive) stats.driveways++;
     const drivePoints = [[f.start.x-tangentX*1.6,f.start.z-tangentZ*1.6],[f.face.x-tangentX*1.6,f.face.z-tangentZ*1.6],[f.face.x+tangentX*1.6,f.face.z+tangentZ*1.6],[f.start.x+tangentX*1.6,f.start.z+tangentZ*1.6]];
     indexItem(drivewayIndex, { a: [f.start.x,f.start.z], b: [f.face.x,f.face.z], points: drivePoints }, drivePoints, 1);
     // Doors sit just outside the imported facade, with a light frame behind.
@@ -351,12 +356,18 @@ export function createNeighbourhoodDetails(scene, map, heightAt, { lowGraphics =
       for (const side of [-1, 1]) {
         const px = gx + tangentX * side * 4.1, pz = gz + tangentZ * side * 4.1;
         if (inPark(px, pz) || inRoad(px, pz, 2.5) || inBuilding(px, pz, building)) continue;
-        if (seed % 3) {
+        // Fence era rules, cost-neutral: federation keeps a low brick wall,
+        // postwar gets a thin cyclone mesh panel, weatherboard and
+        // mid-century keep an open hedge, modernist fronts stay open. One box
+        // per segment, so the whole-map detail budget never grows.
+        // ponytail: no piers/rails; whole-map triangle cap forbids them,
+        // revisit only with a dedicated fence-detail budget.
+        if (era.fenceStyle === 'low-brick') {
+          groundBox(px, pz, 4.5, 0.85, 0.2, seed % 2 ? 0xc7c1ab : 0xb9af99, yaw); stats.fences++;
+        } else if (era.fenceStyle === 'cyclone') {
+          groundBox(px, pz, 4.5, 0.7, 0.08, 0x777d73, yaw); stats.fences++;
+        } else if (era.fenceStyle === 'chain') {
           groundBox(px, pz, 4.6, character.id === 'redhill' ? 1.15 : 0.85 + hash(seed) * 0.25, 0.95, PALETTE.hedge, yaw); stats.hedges++;
-        } else {
-          groundBox(px, pz, 4.5, character.fenceHeight, 0.2, seed % 2 ? 0xc7c1ab : 0xa29279, yaw);
-          if (!lowGraphics) for (const end of [-1, 1]) groundBox(px + tangentX * end * 2.2, pz + tangentZ * end * 2.2, 0.25, 0.8, 0.25, PALETTE.timber);
-          stats.fences++;
         }
         if (!lowGraphics && seed % 5 === 0) {
           const bx = px + f.nx * 2.2, bz = pz + f.nz * 2.2;

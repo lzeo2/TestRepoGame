@@ -1445,6 +1445,30 @@ authority regressions; they are not claimed as naturally earned browser sessions
 - The dated fleet certificate failures are recorded separately. Targeted tests
   and user merge authorization are not a fresh all-games loading pass.
 
+### Era building templates, 28 November 2026
+
+`suburb-character.js` now carries five researched era records (tile-federation,
+postwar brick veneer, weatherboard, Melbourne Regional mid-century,
+international modernist) selected per building as a deterministic district mix,
+never one era per suburb: Red Hill is 60/40 federation/Melbourne Regional,
+Griffith 55/30/15 federation/veneer/modernist flats, Narrabundah
+55/30/15 veneer/Melbourne Regional/Gowrie-Court modernist, Kingston 50/50 old
+cottages/foreshore, Barton 50/30/20, and the fallback 45/25/20/10 with
+weatherboard pockets. Era rules act inside existing budgets: pitched-roof
+height scales by era roof pitch (modernist roofs sit flat), eave strips widen
+to 0.5 m only on Melbourne Regional, one 12-triangle instanced chimney box
+replaces the old index%3 pair (central on federation, gable-end otherwise),
+window bays reuse existing instancing with per-era proportions and pane bars,
+front fences become one cost-neutral box per segment (brick wall, cyclone
+mesh, hedge or open modernist front) and the wide driveway slab is
+subdued-era-only and never emitted on low detail. No new textures, no new
+render passes, no new batches: all details fold into existing solid batches,
+bounded at 12 added triangles per house, LOD-gated by the same path as window
+frames. Verified by `scripts/test_capital_architecture.mjs` plus the existing
+world, neighbourhood, streaming, suburb-life, landmark and low-detail suites;
+no browser capture was taken for this pass, so street-level visual quality
+remains unverified until the operator batches a QA review.
+
 ## Safe iteration
 
 Use the local [development skill](../../../.agents/skills/capital-drive-development/SKILL.md)

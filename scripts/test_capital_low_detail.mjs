@@ -108,7 +108,9 @@ assert(low.world.stats.roofFacets < normal.world.stats.roofFacets);
 assert(low.world.bytes < normal.world.bytes * 0.7, 'Low cuts at least30% of world attribute storage');
 assert(low.world.triangles < normal.world.triangles * 0.7, 'Low cuts at least30% of world triangles');
 assert.deepEqual(low.neighbourhood.entries, normal.neighbourhood.entries, 'same rendered doors and entry ABI');
-for (const name of ['doors', 'driveways', 'fences', 'hedges', 'backyards', 'frontages', 'retailAprons']) assert.equal(low.neighbourhood.stats[name], normal.neighbourhood.stats[name], `${name} retained`);
+for (const name of ['doors', 'fences', 'hedges', 'backyards', 'frontages', 'retailAprons']) assert.equal(low.neighbourhood.stats[name], normal.neighbourhood.stats[name], `${name} retained`);
+assert.equal(low.neighbourhood.stats.driveways, 0, 'low detail emits zero era driveway slabs');
+assert(low.neighbourhood.stats.driveways <= normal.neighbourhood.stats.driveways, 'era driveways are high-detail only');
 assert(low.neighbourhood.bytes < normal.neighbourhood.bytes);
 for (const name of ['world', 'neighbourhood']) {
   low[name].visible.forEach((item, i) => {

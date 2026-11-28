@@ -71,7 +71,9 @@ const house = { id: 'act-fixture', type: 'house', source: 'act', points: [[-6, 2
 for (const suburb of ['RED HILL', 'NARRABUNDAH']) {
   const map = { roads: [{ id: '1', type: 'residential', name: 'Fixture Street', points: [[-100, 0], [100, 0]] }], buildings: [{ ...house, suburb }], areas: [] };
   const details = createNeighbourhoodDetails(scene, map, () => 0, { lowGraphics: true });
-  assert.equal(details.stats.driveways, 1); assert.equal(details.stats.doors, 1); assert.equal(details.stats.backyards, 1);
+  // The wide era driveway slab is a high-detail-only emission; low detail
+  // keeps the narrow kerb-to-door pavement and zero driveway instances.
+  assert.equal(details.stats.driveways, 0); assert.equal(details.stats.doors, 1); assert.equal(details.stats.backyards, 1);
   const entry = details.entries[0]; assert(Math.abs(entry.x) < 6 && entry.z < 20 && entry.nz > 0.99);
   scene.traverse(o => {
     if (o.name !== 'Neighbourhood solid') return;

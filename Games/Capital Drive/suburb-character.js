@@ -13,6 +13,41 @@ const PROFILES = Object.freeze({
   barton: profile('barton', [0xd4c9b2, 0xb69279, 0xc4b99f], [0x856952, 0x74756c], 0.75, 6),
   residential: profile('residential', [0xa97860, 0xc8b598, 0xddd4bd, 0x996e59, 0xbca68a], [0x92604b, 0x686964, 0xa26e53, 0x726558], 0.8, 6),
 });
+
+// Era templates from the operator research package (ACT Heritage Register
+// precinct records, National Trust mid-century documentation): four documented
+// vocabularies plus the weatherboard pockets of the older inner north. Fields
+// are additive to the color/setback profiles above; nothing is removed.
+const ERAS = Object.freeze({
+  'tile-federation': Object.freeze({ era: 'tile-federation', roofPitch: 1.15, eaves: 0.45, chimney: Object.freeze({ count: 1, central: true }), fenceStyle: 'low-brick', driveway: 'concrete', windowStyle: 'sash-pairs', paneCount: 6 }),
+  'postwar-veneer': Object.freeze({ era: 'postwar-veneer', roofPitch: 0.85, eaves: 0.1, chimney: Object.freeze({ count: 1, central: false }), fenceStyle: 'cyclone', driveway: 'concrete', windowStyle: 'aluminum-pairs', paneCount: 2 }),
+  'weatherboard': Object.freeze({ era: 'weatherboard', roofPitch: 0.9, eaves: 0.18, chimney: Object.freeze({ count: 0, central: false }), fenceStyle: 'chain', driveway: 'none', windowStyle: 'two-pane', paneCount: 2 }),
+  'melbourne-regional': Object.freeze({ era: 'melbourne-regional', roofPitch: 0.45, eaves: 0.5, chimney: Object.freeze({ count: 1, central: false }), fenceStyle: 'chain', driveway: 'concrete', windowStyle: 'mullion', paneCount: 4 }),
+  'international-modernist': Object.freeze({ era: 'international-modernist', roofPitch: 0, eaves: 0.2, chimney: Object.freeze({ count: 0, central: false }), fenceStyle: 'mesh', driveway: 'none', windowStyle: 'glazing-band', paneCount: 4 }),
+});
+// Districts are documented era MIXES, not one style per suburb: Red Hill also
+// holds Boyd/Fenner mid-century houses, Griffith holds Stuart Flats,
+// Narrabundah holds Gowrie Court, Kingston splits old cottages from the
+// foreshore, and the broad fallback carries weatherboard pockets.
+const MIXES = Object.freeze({
+  redhill: Object.freeze([['tile-federation', 60], ['melbourne-regional', 40]]),
+  griffith: Object.freeze([['tile-federation', 55], ['postwar-veneer', 30], ['international-modernist', 15]]),
+  narrabundah: Object.freeze([['postwar-veneer', 55], ['melbourne-regional', 30], ['international-modernist', 15]]),
+  kingston: Object.freeze([['tile-federation', 50], ['international-modernist', 50]]),
+  barton: Object.freeze([['tile-federation', 50], ['international-modernist', 30], ['melbourne-regional', 20]]),
+  residential: Object.freeze([['postwar-veneer', 45], ['melbourne-regional', 25], ['tile-federation', 20], ['weatherboard', 10]]),
+});
+// Deterministic era per building: a stable FNV-1a hash of its id, never
+// Math.random, so streaming replays and reloads rebuild the same house.
+export function buildingEra(profile, seed) {
+  const mix = MIXES[profile.id] || MIXES.residential;
+  let h = 2166136261;
+  for (const c of String(seed ?? profile.id)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+  let roll = (h >>> 0) % mix.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [era, weight] of mix) { if (roll < weight) return ERAS[era]; roll -= weight; }
+  return ERAS[mix[0][0]];
+}
+
 export function suburbCharacter(map, x, z, building) {
   const district = String(building?.suburb || '').toLowerCase().replace(/\s/g, '');
   if (PROFILES[district]) return PROFILES[district];
