@@ -165,7 +165,9 @@ import {createStealthContractsView} from './stealth-contracts-view.js';
 import {createWatercraft,WATERCRAFT_OFFERS} from './watercraft.js';
 import {createWatercraftView} from './watercraft-view.js';
 
-const PHOTO_PARAMS = new URLSearchParams(location.search), PHOTO_MODE = PHOTO_PARAMS.get('photo') === '1', PHOTO_HOUR = Math.min(24, Math.max(0, Number(PHOTO_PARAMS.get('hour')) || 0));
+const PHOTO_PARAMS = new URLSearchParams(location.search), PHOTO_MODE = PHOTO_PARAMS.get('photo') === '1', PHOTO_HOUR = Math.min(24, Math.max(0, Number(PHOTO_PARAMS.get('hour')) || 0)),
+  PHOTO_CAR = PHOTO_MODE && PHOTO_PARAMS.get('pose') === 'car', PHOTO_AIM = PHOTO_MODE && PHOTO_PARAMS.get('aim') === '1',
+  PHOTO_WEAPON = PHOTO_MODE && WEAPONS.some(weapon => weapon.id === PHOTO_PARAMS.get('weapon')) ? PHOTO_PARAMS.get('weapon') : null;
 const ALL_STORES=[...MAPPED_STORES,...EXTRA_STORES];
 const $ = id => document.getElementById(id);
 const campaignRadio=createCampaignRadio($('campaign-radio'));
@@ -4748,7 +4750,7 @@ async function boot() {
     queueMicrotask(() => {
       if ($('start-button').disabled) return;
       $('start-button').click();
-      if (started) return;
+      if (!started) {
       // Mirror of the street start path in the start-button handler; only runs if its guards rejected the click.
       try {
         finishGraphicsTest();
@@ -4776,6 +4778,12 @@ async function boot() {
         syncPlayerAppearance();
         clearInput(); cameraReady = false; renderer.domElement.focus();
       } catch (error) { started = false; $('start-panel').hidden = false; }
+      }
+      if (!started) return;
+      if (PHOTO_WEAPON) { progression.state.equipment[PHOTO_WEAPON] = true; gameplay.addAmmo(WEAPONS.find(weapon => weapon.id === PHOTO_WEAPON)?.starterAmmo || 30, PHOTO_WEAPON); gameplay.setWeapon(PHOTO_WEAPON); }
+      // Street start is behind the wheel (gameplay.reset), so the default foot pose uses the E-key exit flow; ?pose=car keeps the natural start state.
+      if (!PHOTO_CAR && gameplay.state.mode === 'vehicle') { gameplay.interact(); footCameraYaw = gameplay.state.actor.yaw; cameraReady = false; }
+      if (PHOTO_AIM) keys.add('KeyZ');
     });
   }
   // Read-only diagnostics for QA; no production state setters.
