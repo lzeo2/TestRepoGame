@@ -1472,6 +1472,40 @@ world, neighbourhood, streaming, suburb-life, landmark and low-detail suites;
 no browser capture was taken for this pass, so street-level visual quality
 remains unverified until the operator batches a QA review.
 
+### Authentic school identities and named sports grounds, 30 November 2026
+
+`schools.js` adds eight sourced school identities and `schools-view.js` renders
+them as one shared instanced layer: one hall, one wing, one flagpole and one
+signage plane per school, four instanced meshes and at most four draw calls for
+the whole layer (about 40 triangles per school), day-only, no lights and no
+collision changes. Red Hill Primary (Gowrie Avenue, declared 1957), Canberra
+Grammar (Monaro Crescent, est 1929, grey stone with chapel and playing fields),
+Forrest Primary, Griffith Primary and Narrabundah College get small procedural
+hall-plus-wing blocks in warm-brick or grey-stone palettes; Telopea Park School
+(cross-referencing the existing `telopea` landmark and OSM way233960420
+campus), St Edmund's College (cached building osm-1433497231) and Garran
+Primary (cached building osm-1498097505) are marker-only entries that never
+duplicate or touch their existing meshes. The five offline entries have no
+captured OSM way id: their anchors follow the operator grounding (name,
+stress address, era) at map-space positions verified clear of cached roads and
+buildings, recorded as lat/lon through the campus.js projection and marked
+estimated, not verified hardware. Footprint counts are the operator-sourced
+Garran 48 and Telopea 75 figures plus cached-footprints-within-250 m counts for
+the rest. `sports-grounds.js` distils the 25 named `type=pitch` areas from
+data/canberra.json with their centroids and bounding-box extents;
+`sports-grounds-view.js` streams instanced floodlight towers (four per named
+oval, Manuka Oval excluded because landmarks-view.js already owns its
+lights), low chain fence posts around the five tennis grounds, and simple
+goalposts on the four Duntroon military fields, all in two draw calls using the
+streetlights focus-tile streaming pattern. Both views are wired in script.js
+next to the streetlights view and disposed with it; verified by
+`scripts/test_capital_schools.mjs` and
+`scripts/test_capital_sports_grounds.mjs`, with the world, suburb-life and
+streetlight suites rerun. `scripts/test_capital_architecture.mjs` fails on
+clean HEAD in this Node version (it resolves a relative specifier from a
+data: URL module) and was not broken by this change; no browser capture was
+taken for this pass.
+
 ## Safe iteration
 
 Use the local [development skill](../../../.agents/skills/capital-drive-development/SKILL.md)
