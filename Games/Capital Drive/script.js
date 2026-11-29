@@ -17,6 +17,7 @@ import {blastLimits,createOrdnance,validExplosion} from './ordnance.js';
 import {createOrdnanceView} from './ordnance-view.js';
 import {createAtmosphere} from './atmosphere.js';
 import {createAtmosphereView} from './atmosphere-view.js';
+import {createSkylineScenery} from './skyline-scenery.js';
 import {createHeadlightsView,createTrafficHeadlightsView} from './headlights-view.js';
 import {createPoliceSupportView} from './police-support-view.js';
 import {createPoliceStations} from './police-stations.js';
@@ -57,6 +58,8 @@ import { aerialGuidance, findRoute } from './navigation.js';
 import {createRouteGuidance} from './navigation-guidance.js';
 import {createRoadGuidanceView} from './road-guidance-view.js';
 import {createTrafficLightsView} from './traffic-lights-view.js';
+import {collectZebraCrossings} from './zebra-crossings.js';
+import {createZebraCrossingsView} from './zebra-crossings-view.js';
 import {createEquipment} from './equipment.js';
 import {createEquipmentView} from './equipment-view.js';
 import { createPedestrians } from './pedestrians.js';
@@ -96,6 +99,7 @@ import {createServicesView} from './services-view.js';
 import {MAPPED_STORES} from './stores.js';
 import {createStorefrontsView} from './storefronts-view.js';
 import {createTrafficView} from './traffic-view.js';
+import {createStreetEvents} from './street-events.js';
 import {createVehicleContactShadow,vehicleShadowScale} from './vehicle-contact-shadow.js';
 import {createNoodleShopView,NOODLE_SHOP_ID} from './noodle-shop-view.js';
 import {createShoppingView} from './shopping-view.js';
@@ -199,11 +203,12 @@ let jetpackBodies=[];
 const deliveryReceipts=new Map(),deliveryViewState={car:null};
 let rideService,rideView,aircraft,aircraftView,aircraftRescueHealth=null;
 let carRental;
-let signalsView,equipment,equipmentView;
+let signalsView,zebraCrossingsView,equipment,equipmentView;
 let roadGuidanceView;
 const guidance=createRouteGuidance();
 let guidanceRoute=null,guideState=null,airGuideState=null,followYoober=false,followCourier=false;
 let trafficView,trafficHeadlightsView,storefrontsView,shoppingView,campusView,civicView,noodleShopView,civicExtrasView;
+let streetEvents;
 let interiors,interiorScene,interiorView,indoorActorView,campaign,terrainSampler,gymEntry;
 let missionCheckpoint=null;
 const MISSION_FAILURE_HOLD=1.6,MISSION_FAILURE_FADE=.8;
@@ -502,7 +507,7 @@ function pulseCameras(){
   closeDialogs();notify(message);
   return {ok:true,message,count};
 }
-let ordnance,ordnanceView,indoorOrdnanceView,atmosphereView,airportView,defenceDepotView,vehicleDamageView,playerCarKey=0,fireWarningKey=null;
+let ordnance,ordnanceView,indoorOrdnanceView,atmosphereView,skylineSceneryView,airportView,defenceDepotView,vehicleDamageView,playerCarKey=0,fireWarningKey=null;
 const heroPowers=createHeroPowers(),atmosphere=createAtmosphere(),vehicleDamage=createVehicleDamage();
 PHOTO_MODE && atmosphere.setPhotoHour(PHOTO_HOUR);
 let stationDamage=null;
@@ -2794,7 +2799,7 @@ $('start-button').addEventListener('click', () => {
   carRental?.recover();
   if(!isSandbox())careerNitro=simulation.driving.nitroFuel;
   gameMode = selectedGameMode;
-  burglary.reset();resetCampaignWorld();lightRail?.reset();heists?.cancel();depotTank?.reset();watercraft?.reset();clearInterior();micromobility?.reset();resetDelivery();rideService?.reset();equipment?.reset();followYoober=false; campaign.cancel();campaign.drainEvents();
+  burglary.reset();resetCampaignWorld();lightRail?.reset();streetEvents?.reset();heists?.cancel();depotTank?.reset();watercraft?.reset();clearInterior();micromobility?.reset();resetDelivery();rideService?.reset();equipment?.reset();followYoober=false; campaign.cancel();campaign.drainEvents();
   simulation.reset(); restoreParkedCars();
   if(!isSandbox())simulation.driving.nitroFuel=careerNitro;
   const hero=gameMode==='campaign'&&campaign.characters.find(c=>c.id===campaign.state.character);
@@ -4018,6 +4023,7 @@ function animate(time) {
       syncExternalPeople();
       simulation.step(1 / 60, tracking||walking||gameplay.state.recovery||gameplay.state.vehicleHealth<=0 ? { brake: true } : input(), focus());
       campaignScenes.syncCarPose(simulation.player,playerCarKey);
+      if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)streetEvents?.step(1/60);
       updateAircraft(1/60);
       if(watercraft?.isActive&&!tracking&&!gameplay.state.recovery){
         const drive=input();
@@ -4122,6 +4128,7 @@ function animate(time) {
   const droneState=drone.snapshot();
   const atmosphereNight=atmosphere.snapshot();
   atmosphereView?.update(atmosphereNight,p,{interior:!!interiors.active,quality,nightVision:droneActive&&droneState.nightVision});
+  skylineSceneryView?.update(atmosphereNight);
   streetlightsView?.update(p,{night:1-atmosphereNight.daylight,hour:atmosphereNight.hour});
   droneView?.update(droneState,{firstPerson:droneActive});
   const roomId=interiors.active?.id||null;
@@ -4146,7 +4153,7 @@ function animate(time) {
   trafficView?.update(p,{lowGraphics:quality!=='standard'});
   trafficHeadlightsView?.update(simulation.traffic,{enabled:!paused()&&headlightsEnabled(atmosphereNight.hour)&&!aircraft?.active});
   updateAbandonedMeshes(p, activeDt);
-  busView?.update(buses.vehicles,p);servicesView?.update(p);signalsView?.update(simulation.trafficLights.heads,p);
+  busView?.update(buses.vehicles,p);servicesView?.update(p);signalsView?.update(simulation.trafficLights.heads,p);zebraCrossingsView?.update(p);
   lightRailView?.update(lightRail.vehicles,p);
   depotTankView?.update(depotTank.vehicle,p);
   heistSitesView?.update(p);
@@ -4363,6 +4370,7 @@ async function boot() {
   const hemisphere=new THREE.HemisphereLight(0xf8f5dc, 0x697258, 1.3);scene.add(hemisphere);
   const sun = new THREE.DirectionalLight(0xfff0ce, 2.0); sun.position.set(-300, 450, 180); scene.add(sun);
   atmosphereView=compatibility?emptyView():createAtmosphereView(scene,{hemisphere,sun,heightAt:terrainSampler.heightAt,quality});
+  skylineSceneryView=compatibility?emptyView():createSkylineScenery(scene);
   airportView=compatibility?emptyView():createAirportView(scene,map,terrainSampler.heightAt);
   defenceDepotView=compatibility?emptyView():createDefenceDepotView(scene,map,terrainSampler.heightAt);
   vehicleDamageView=compatibility?emptyView():createVehicleDamageView(scene,terrainSampler.heightAt);
@@ -4495,6 +4503,7 @@ async function boot() {
   nitroView=compatibility?emptyView():createNitroView(scene);
   highwayBarriersView=compatibility?emptyView():createHighwayBarriersView(scene,terrainSampler.heightAt,{roads:map.roads,roadHeightAt:terrainSampler.roadHeightAt});
   signalsView=compatibility?emptyView():createTrafficLightsView(scene,world.heightAt);
+  zebraCrossingsView=compatibility?emptyView():createZebraCrossingsView(scene,collectZebraCrossings(map.trafficSignals,map.roads),terrainSampler.heightAt);
   roadGuidanceView=compatibility?emptyView():createRoadGuidanceView(scene,(x,z,yaw)=>world.vehicleHeightAt({x,z,yaw}),{
     placePoint:(point,yaw)=>{
       const road=simulation.nearestRoad(point.x,point.z),width=road?roadProfile(road.road).driveWidth:8,offset=Math.min(2.3,width*.23);
@@ -4610,6 +4619,17 @@ async function boot() {
       const results=[pedestrians.strike(spec),streetDealers.strike(spec),rideService?.strike(spec),contractTarget.body&&contractTarget.strike(spec),skylineLease&&skylineOpponents.strike(spec)].filter(Boolean);
       return {hits:results.reduce((total,result)=>total+result.hits,0),people:results.flatMap(result=>result.people||[])};
     }};
+  // Ambient street events (NPC rear-end crashes, stalled cars) reuse the
+  // simulation wreck gate, the pedestrian alert path and the shared
+  // vehicle-damage fire machinery; nothing here owns new art or wanted logic.
+  streetEvents=createStreetEvents({traffic:simulation.traffic,player:simulation.player,
+    alert:spec=>witnesses.alert(spec),heightAt:(x,z)=>world.heightAt(x,z),
+    ignite:car=>{
+      // Two crash strikes cross the shared ignition band, like the pump path;
+      // the vehicle-damage fire machinery then owns burn, explosion and wreck.
+      car.health=30;vehicleFires.recordShot(car,100);
+      car.health=0;return vehicleFires.recordShot(car,30);
+    }});
   const canStandForRecovery=pose=>!simulation.moveActor({...pose},0,0,.45).blocked;
   const recoveryHouse=origin=>planSafehouseReturn({
     entries:interiors.entries,origin,storyHome:map.storyHomes?.basement,
@@ -4759,7 +4779,7 @@ async function boot() {
         carRental?.recover();
         if(!isSandbox())careerNitro=simulation.driving.nitroFuel;
         gameMode = selectedGameMode;
-        burglary.reset();resetCampaignWorld();lightRail?.reset();heists?.cancel();depotTank?.reset();watercraft?.reset();clearInterior();micromobility?.reset();resetDelivery();rideService?.reset();equipment?.reset();followYoober=false; campaign.cancel();campaign.drainEvents();
+        burglary.reset();resetCampaignWorld();lightRail?.reset();streetEvents?.reset();heists?.cancel();depotTank?.reset();watercraft?.reset();clearInterior();micromobility?.reset();resetDelivery();rideService?.reset();equipment?.reset();followYoober=false; campaign.cancel();campaign.drainEvents();
         simulation.reset(); restoreParkedCars();
         if(!isSandbox())simulation.driving.nitroFuel=careerNitro;
         gameplay.reset({ sandbox: isSandbox() });
@@ -4835,7 +4855,7 @@ window.addEventListener('pagehide', event => {
   regionalLandmarksView?.dispose();anuCampusView?.dispose();macquarieShopsView?.dispose();skylineSiteView?.dispose();skylineOpponents?.dispose();skylineAtvView?.dispose();skylineAtv?.reset();
   skylinePressureView?.dispose();skylinePressure?.dispose();skylineSupport?.dispose();skylineBackup?.reset();
   warMemorialView?.dispose();birdsView?.dispose();
-  aircraft?.reset();aircraftView?.dispose();jetpack?.reset(gameplay?.state);jetpackView?.dispose();ordnance?.reset();ordnanceView?.dispose();indoorOrdnanceView?.dispose();atmosphereView?.dispose();airportView?.dispose();defenceDepotView?.dispose();policeStationView?.dispose();vehicleDamageView?.dispose();
+  aircraft?.reset();aircraftView?.dispose();jetpack?.reset(gameplay?.state);jetpackView?.dispose();ordnance?.reset();ordnanceView?.dispose();indoorOrdnanceView?.dispose();atmosphereView?.dispose();skylineSceneryView?.dispose();airportView?.dispose();defenceDepotView?.dispose();policeStationView?.dispose();vehicleDamageView?.dispose();
   if (audio) { audio.engine.dispose(); audio.context.close().catch(error => console.warn('Could not release audio:', error.message)); }
   parkedView?.dispose(); parkedView = null;
   for (const resource of parkedResources) resource.dispose();
@@ -4844,7 +4864,7 @@ window.addEventListener('pagehide', event => {
   policeRooms.clear();cutscenes.cancel();pendingCutscene=null;missionRing?.geometry.dispose();missionRing?.material.dispose();
   stopMini();roomPeopleView?.dispose();microView?.dispose();civicExtrasView?.dispose();
   shoppingView?.dispose();campusView?.dispose();civicView?.dispose();noodleShopView?.dispose();interiorView?.dispose();indoorActorView?.dispose();
-  wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();
+  wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();zebraCrossingsView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();
   campaignScenes?.clear();campaignScenesView?.dispose();contractTarget?.clear();assassinationSiteView?.dispose();indoorCampaignScenesView?.dispose();headlightsView?.dispose();policeSupportView?.dispose();
   pedestrians?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
 });
