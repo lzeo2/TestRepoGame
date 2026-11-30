@@ -847,6 +847,32 @@ browser/geodata tooling stay outside the repository.
 
 ## Audit findings
 
+### NPC personality lane, 29 November 2026
+
+Bold-civilian retaliation, ambient chatter and longer pursuits landed together.
+`pedestrians.js` now derives a deterministic bold flag from the stable ped id
+(one in six). A bold witness of a player melee or vehicle assault enters a
+retaliate state instead of scattering: it faces the player, closes to melee
+range and emits 2 HP shove pulses roughly every two seconds through the
+existing retaliation event that crew backup already uses (`gameplay.js`
+applies it on foot within 3 m, so shoves land after exiting a car too).
+Bold adults still flee after taking any player hit, below 60 health, from
+gunfire, and always at wanted 3+ where police own the endgame;
+`resetPopulation` clears the state and `stats.retaliatorCount`/snapshot
+`bold`/`retaliate` fields expose it. New `ped-chatter.js` banks 48 short
+Canberra-flavoured lines (ambient, witnessed-crime, taunt, morning/evening,
+wanted) surfaced only through the existing toast within 40 m, throttled
+globally to one line per 12 seconds with overflow dropped; `script.js` seeds
+it from the atmosphere hour, steps it beside street events and disposes it in
+the teardown chain. `police.js` sight-lost search persistence rose 4x from
+`28 + wanted*9` to `112 + wanted*36` seconds (148 to 292 s across one to five
+stars; `gameplay.js` mission-checkpoint heat ceiling adjusted from 73 to
+292). Units still route to the last-seen point during search; no distance
+give-up radius exists in `police.js`, the heat timer is the only abandon
+threshold. Damage, accuracy, spawn rates and wanted decay are untouched.
+Regression: `test_capital_pedestrians.mjs` (retaliation block), new
+`test_capital_ped_chatter.mjs` and `test_capital_police_persistence.mjs`.
+
 ### Guided controls and interface work, latest15 November2026
 
 The [tutorial/UI contract](../../capital-drive-tutorial-and-ui-contract.md) and
