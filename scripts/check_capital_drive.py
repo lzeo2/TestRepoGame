@@ -44,7 +44,7 @@ MODULES = (
     'progression.js', 'actor-view.js', 'landmarks.js', 'landmarks-view.js',
     'address-search.js', 'street-ui.js', 'road-network.js', 'police.js',
     'buses.js', 'bus-view.js', 'vehicle-occupants-view.js', 'districts.js',
-    'services.js', 'services-view.js', 'stores.js', 'storefronts-view.js', 'traffic-view.js', 'vehicle-contact-shadow.js',
+    'services.js', 'services-view.js', 'stores.js', 'store-archetypes.js', 'storefronts-view.js', 'traffic-view.js', 'vehicle-contact-shadow.js',
     'shopping-precincts.js','shopping-view.js','suburb-character.js','campus.js','campus-view.js',
     'interiors.js','interior-view.js','campaign.js','map-expansion.js','north-west.js', 'north-places-view.js', 'drive-audio.js','terrain.js','civic-view.js','noodle-shop-view.js','interior-people.js','interior-people-view.js','interior-activities.js','micromobility.js','micromobility-view.js','weapons.js','parking-layout.js','street-dealers.js','street-dealers-view.js','vehicle-challenges.js','civic-extras.js','civic-extras-view.js',
 )
@@ -110,7 +110,7 @@ SUITES = (
     'test_capital_actors.mjs', 'test_capital_landmarks.mjs', 'test_capital_ride_service.mjs', 'test_capital_ride_view.mjs', 'test_capital_yoober_economy.mjs', 'test_capital_low_detail.mjs',
     'test_capital_addresses.mjs', 'test_capital_roads.mjs', 'test_capital_buses.mjs',
     'test_capital_police.mjs', 'test_capital_occupants.mjs', 'test_capital_services.mjs',
-    'test_capital_services_view.mjs', 'test_capital_stores.mjs', 'test_capital_storefronts.mjs',
+    'test_capital_services_view.mjs', 'test_capital_stores.mjs', 'test_capital_store_archetypes.mjs', 'test_capital_storefronts.mjs',
     'test_capital_traffic_view.mjs', 'test_capital_sites.mjs',
     'test_capital_shopping.mjs','test_capital_campus.mjs','test_capital_interiors.mjs',
     'test_capital_campaign.mjs','test_capital_north.mjs','test_capital_terrain.mjs','test_capital_civic.mjs','test_capital_crossings.mjs','test_capital_noodle_shop.mjs','test_capital_interior_people.mjs','test_capital_interior_activities.mjs','test_capital_micromobility.mjs','test_capital_civic_extras.mjs','test_capital_work_jobs.mjs','test_capital_skate_opening.mjs','test_capital_dev_codes.mjs','test_capital_vehicle_challenges.mjs','test_capital_car_theft.mjs','test_capital_scooter_hack.mjs','test_capital_weapons.mjs','test_capital_weapon_economy.mjs','test_capital_weapon_art.mjs','test_capital_street_dealers.mjs','test_capital_npc_routines.mjs','test_capital_traffic_queues.mjs','test_capital_junction_queues.mjs',

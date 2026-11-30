@@ -2,6 +2,7 @@ import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
 import { mergeGeometries } from '../../assets/car-arcade/vendor/BufferGeometryUtils.js';
 import { MAPPED_STORES } from './stores.js';
 import { frontageProfile, paintShopWindow } from './storefront-materials.js';
+import { ARCHETYPES, storeArchetype, siteVariation } from './store-archetypes.js';
 
 // Original bitmap alphabet; no fonts, real logos or source-business labels.
 const GLYPHS = {
@@ -82,6 +83,46 @@ export function createStorefrontsView(scene,heightAt,{excludeIds=[]}={}) {
       finish(new THREE.PlaneGeometry(w,h).translate(x,y,z),tint,windowUV);
     }
     const profile=frontageProfile(store);
+    function lettering(label,row,y,w,h,z,x=0,ink) {
+      const inkFraction=writeText(label,row,ink);
+      const aspect=(inkFraction+.018)*atlasWidth/rowHeight;
+      const width=Math.min(w,h*aspect);
+      const geometry=new THREE.PlaneGeometry(width,width/aspect).translate(x,y,z),uv=geometry.attributes.uv;
+      // Crop the empty atlas margins so short names remain legible at foot distance.
+      for(let v=0;v<uv.count;v++) {
+        uv.setX(v,.5+(uv.getX(v)-.5)*(inkFraction+.018));
+        uv.setY(v,1-(row*rowHeight+(1-uv.getY(v))*rowHeight)/atlasHeight);
+      }
+      texts.push(place(geometry));
+    }
+    // One modelled franchise front per parody chain, varied per site (id-seeded
+    // footprint jitter, facade lightness shift and base wear); unknown tenants
+    // keep the hand-rolled generic facade path below.
+    const archetype=storeArchetype(store);
+    if(archetype){
+      const def=ARCHETYPES[archetype],variation=siteVariation(store);
+      const archWidth=Math.min(width*variation.widthScale,f.width-.12);
+      const site=def.recipe(archWidth);
+      for(const part of site.parts){
+        const g=part.g,colors=new Float32Array(g.attributes.position.count*3);
+        const rgb=new THREE.Color(part.tint);
+        if(!part.fixed)rgb.offsetHSL(0,0,variation.lightness);
+        const uv=g.attributes.uv,pp=g.attributes.position;
+        const image=part.display?paintShopWindow(pixels,atlasWidth,atlasHeight,store,index,part.display,profile.display):null;
+        for(let vertex=0;vertex<uv.count;vertex++) {
+          let r=rgb.r,gc=rgb.g,b=rgb.b;
+          if(!part.fixed&&pp.getY(vertex)<.32){r*=1-variation.wear;gc*=1-variation.wear;b*=1-variation.wear;}
+          colors[vertex*3]=r;colors[vertex*3+1]=gc;colors[vertex*3+2]=b;
+          if(image)uv.setXY(vertex,image.u0+uv.getX(vertex)*(image.u1-image.u0),image.v0+uv.getY(vertex)*(image.v1-image.v0));
+          else uv.setXY(vertex,...swatch);
+        }
+        g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+        g.scale(1,variation.heightScale,1);
+        pieces.push(place(g));
+      }
+      lettering(store.name,index*2,site.sign.y,site.sign.w,site.sign.h,site.sign.z,0,site.sign.ink);
+      lettering('PULL',index*2+1,1.38,.135,.072,.244,site.pullX);
+    } else {
     const fixedSash=store.district==='Kingston' && store.road==='Kennedy Street';
     const timber=store.district==='Dickson';
     const {layout,form}=profile;
@@ -184,20 +225,9 @@ export function createStorefrontsView(scene,heightAt,{excludeIds=[]}={}) {
       if(form==='timber')for(let j=1;j<=3;j++)panel(0x846b54,x,j*sill/4,.135,displayWidth,.018);
     }
     box(0x45524d,handleX,1.38,.232,.145,.080,.018);
-    function lettering(label,row,y,w,h,z,x=0,ink) {
-      const inkFraction=writeText(label,row,ink);
-      const aspect=(inkFraction+.018)*atlasWidth/rowHeight;
-      const width=Math.min(w,h*aspect);
-      const geometry=new THREE.PlaneGeometry(width,width/aspect).translate(x,y,z),uv=geometry.attributes.uv;
-      // Crop the empty atlas margins so short names remain legible at foot distance.
-      for(let v=0;v<uv.count;v++) {
-        uv.setX(v,.5+(uv.getX(v)-.5)*(inkFraction+.018));
-        uv.setY(v,1-(row*rowHeight+(1-uv.getY(v))*rowHeight)/atlasHeight);
-      }
-      texts.push(place(geometry));
-    }
     lettering(store.name,index*2,fasciaY,headerWidth-.19,layout.canopy==='band'?.37:.45,.245,signX,profile.signInk);
     lettering('PULL',index*2+1,1.38,.135,.072,.244,handleX);
+    }
     const solidCount=pieces.reduce((sum,g)=>sum+g.attributes.position.count,0);
     const indexCount=pieces.reduce((sum,g)=>sum+g.index.count,0);
     ranges.push({id:store.id,x:f.x,z:f.z,start:solidIndices,count:indexCount,vertexStart:solidOffset,vertexCount:solidCount,shown:false});

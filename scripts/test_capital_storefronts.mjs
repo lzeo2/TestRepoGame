@@ -7,13 +7,15 @@ const THREE=await import(threeURL);
 const utilsURL=url((await read('../assets/car-arcade/vendor/BufferGeometryUtils.js')).replace("'./three.module.js'",JSON.stringify(threeURL)));
 const storesURL=url(await read('../Games/Capital Drive/stores.js'));
 const {MAPPED_STORES}=await import(storesURL);
-const facadeURL=url(await read('../Games/Capital Drive/storefront-materials.js'));
+const facadeURL=url((await read('../Games/Capital Drive/storefront-materials.js')).replace("'./three.module.js'",JSON.stringify(threeURL)));
+const archetypesURL=url((await read('../Games/Capital Drive/store-archetypes.js')).replace("'../../assets/car-arcade/vendor/three.module.js'",JSON.stringify(threeURL)));
 const {frontageProfile}=await import(facadeURL);
 const source=await read('../Games/Capital Drive/storefronts-view.js');
 const {createStorefrontsView}=await import(url(source
   .replace("'../../assets/car-arcade/vendor/three.module.js'",JSON.stringify(threeURL))
   .replace("'../../assets/car-arcade/vendor/BufferGeometryUtils.js'",JSON.stringify(utilsURL))
   .replace("'./storefront-materials.js'",JSON.stringify(facadeURL))
+  .replace("'./store-archetypes.js'",JSON.stringify(archetypesURL))
   .replace("'./stores.js'",JSON.stringify(storesURL))));
 const scene=new THREE.Scene(),heightAt=(x,z)=>25+x*.002+z*.001;
 const before=structuredClone(MAPPED_STORES),view=createStorefrontsView(scene,heightAt),root=scene.children[0];
