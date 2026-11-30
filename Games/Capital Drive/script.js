@@ -11,6 +11,7 @@ import {createAssassinationChapter} from './assassination-mission.js';
 import {createAssassinationSiteView} from './assassination-site-view.js';
 import {createContractTarget} from './contract-target.js';
 import {lookAngles,footCameraFrame,cameraBlend,createExplosionShake} from './camera-control.js';
+import {createPointerLock} from './pointer-lock.js';
 import {createFootMotion} from './foot-motion.js';
 import {createHeroPowers} from './hero-powers.js';
 import {blastLimits,createOrdnance,validExplosion} from './ordnance.js';
@@ -544,6 +545,7 @@ const graphicsTest = createGraphicsDiagnostics(graphicsPresets.map(id => ({id, f
 let graphicsBeforeTest = null, graphicsResult = null;
 let orbit = 0, orbitHeight = 0, orbitHold = 0, dragging = false, pointer = null, toastTimer;
 let lookPitch = 0, footLookPitch = 0;
+let pointerLock = null;
 let shotObstacles,scanHeld=false,combatCueTime=0,reconGuideKey='',combatStatusTime=0,combatStatusText='',combatReloadDuration=0,evidenceSessionKey='';
 const reconScreenPoint=new THREE.Vector3(),reducedCombatMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const stableCameraPosition=new THREE.Vector3(),explosionShake=createExplosionShake();
@@ -4000,6 +4002,7 @@ function animate(time) {
   renderCutscene(dt);
   updateTouchCamera(dt);
   updateKeyboardLook(dt);
+  pointerLock?.update();
   const tracking=liveTracking();
   if (!paused()||tracking) {
     accumulator += dt;
@@ -4754,7 +4757,7 @@ async function boot() {
     if (event.button === 2) mouseAim = true;
   });
   viewCanvas.addEventListener('mouseup', event => { if (event.button === 0) mouseFire = false; if (event.button === 2) mouseAim = false; });
-  viewCanvas.addEventListener('pointerdown', event => { if (paused()) return; dragging = true; pointer = [event.clientX, event.clientY]; viewCanvas.setPointerCapture(event.pointerId); });
+  viewCanvas.addEventListener('pointerdown', event => { if (paused()) return; dragging = true; pointer = [event.clientX, event.clientY]; viewCanvas.setPointerCapture(event.pointerId); pointerLock?.lock(); });
   viewCanvas.addEventListener('pointermove', event => {
     const freeAim=gameplay.state.mode==='foot'&&!gameplay.state.passenger&&(keys.has('KeyZ')||mouseAim);
     if(paused()||(!dragging&&!freeAim)){pointer=[event.clientX,event.clientY];return;}
@@ -4771,6 +4774,37 @@ async function boot() {
     pointer = [event.clientX, event.clientY]; orbitHold = 3;
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) viewCanvas.addEventListener(type, () => { dragging = false; pointer = null; });
+  // Optional pointer-lock mouse look; the drag path above stays as the fallback.
+  let mouseLookEnabled = true;
+  try { mouseLookEnabled = localStorage.getItem('capital-drive-mouse-look-v1') !== 'off'; } catch { /* setting stays for this session */ }
+  const mouseLookToggle = $('mouse-look-toggle');
+  if (mouseLookToggle) {
+    mouseLookToggle.checked = mouseLookEnabled;
+    mouseLookToggle.addEventListener('change', () => {
+      mouseLookEnabled = mouseLookToggle.checked;
+      try { localStorage.setItem('capital-drive-mouse-look-v1', mouseLookEnabled ? 'on' : 'off'); } catch { /* setting stays for this session */ }
+      if (!mouseLookEnabled) pointerLock?.unlock();
+    });
+  }
+  pointerLock = createPointerLock({
+    canvas: viewCanvas,
+    enabled: () => mouseLookEnabled,
+    isMenuOpen: () => paused() || document.body.classList.contains('intro-open'),
+    mode: () => gameplay.state.mode === 'foot' && !gameplay.state.passenger ? 'foot' : 'orbit',
+    onFootLook: (dx, dy) => {
+      const angles = lookAngles(footCameraYaw, footLookPitch, dx, dy);
+      footCameraYaw = angles.yaw; footLookPitch = angles.pitch;
+      if (Math.abs(dx) + Math.abs(dy) > 1) tutorialSerials.orbitSerial++;
+      orbitHold = 3;
+    },
+    onOrbitLook: (dx, dy) => {
+      orbit -= dx * .006;
+      if (cockpitCamera) orbit = THREE.MathUtils.clamp(orbit, -1.45, 1.45);
+      lookPitch = THREE.MathUtils.clamp(lookPitch - dy * .004, -.5, .72);
+      if (Math.abs(dx) + Math.abs(dy) > 1) tutorialSerials.orbitSerial++;
+      orbitHold = 3;
+    },
+  });
   $('loading').textContent = compatibility?'Ready · 2D map view (WebGL unavailable)':'Ready';
   $('startup-quality').value = quality;
   $('startup-quality').disabled = compatibility;

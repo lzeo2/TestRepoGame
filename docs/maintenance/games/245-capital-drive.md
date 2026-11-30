@@ -1661,6 +1661,30 @@ arriving instead of after its import list parses.
 fails on a preload that is not a real import. No view creation was deferred:
 this codebase has no idle-callback boot precedent, so that change was skipped.
 
+## Pointer-lock mouse look — 30 November 2026
+
+Mouse look now uses the Pointer Lock API through a new
+`Games/Capital Drive/pointer-lock.js` module, wired in `script.js` next to the
+canvas pointer listeners. `lock()` is only called from the canvas pointerdown
+handler (a user gesture; Chrome rejects programmatic requests), and only when
+the setting is on, no menu is open and the page has focus. While locked,
+`mousemove` deltas route through the same formulas the drag path uses:
+`lookAngles` on foot, the `orbit`/`lookPitch` constants in vehicles, including
+the cockpit clamp and `orbitHold = 3`; no camera math was duplicated. Menus
+always release the pointer: the per-frame `update()` polls `paused()` plus the
+`intro-open` body class and calls `exitPointerLock`, and the browser ESC exit
+is accepted as the GTA-style way to free the mouse for the pause menu with no
+automatic re-lock; the next canvas click re-locks. `pointerlockerror` disables
+the lock for the session and the untouched drag-to-look path remains the
+fallback, as it does when `requestPointerLock` is missing entirely. Right-button
+`mouseAim` is unchanged because mousedown still fires on a locked canvas. A
+"Mouse look" checkbox in the More-controls popover (default on) persists under
+`capital-drive-mouse-look-v1` with the same localStorage pattern as the utility
+keys; turning it off restores the pure drag behaviour and never requests the
+lock. `scripts/test_capital_pointer_lock.mjs` asserts gesture gating, menu
+release, foot/orbit routing, the OFF setting, session error fallback, the ESC
+relock rule and snapshot/dispose against stubbed DOM objects.
+
 ## Future outlook
 
 Profile a repeatable inner-south route on the intended N100; refine landmark
