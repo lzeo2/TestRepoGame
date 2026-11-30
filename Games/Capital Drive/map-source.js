@@ -32,11 +32,16 @@ const ALL_STORES = [...MAPPED_STORES, ...EXTRA_STORES];
 // affect geometry; production keeps the addresses for createAddressSearch.
 export async function decodeCapitalMapResponses(responses, { includeAddresses = true } = {}) {
   if (!Array.isArray(responses) || responses.length !== GAME_DATA_FILES.length) throw new Error('Capital map requires the complete local source pack.');
-  const packs = {};
+  const packs = {}, files = [], pending = [];
+  // Drain every response body concurrently. Sequential awaits made the cold
+  // fallback wait for 17 body reads in turn; results keep their source order.
   for (let index = 0; index < GAME_DATA_FILES.length; index++) {
     const file = GAME_DATA_FILES[index];
-    if (includeAddresses || file !== 'data/addresses.json') packs[file] = await responses[index].json();
+    if (!includeAddresses && file === 'data/addresses.json') continue;
+    files.push(file); pending.push(responses[index].json());
   }
+  const decoded = await Promise.all(pending);
+  files.forEach((file, index) => { packs[file] = decoded[index]; });
   return packs;
 }
 

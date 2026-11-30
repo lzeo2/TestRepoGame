@@ -10,6 +10,11 @@
   <link rel="icon" href="../../favicon.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="script.js">
+  <!-- The three heaviest first-order imports of script.js start downloading
+       with it instead of after its import list is parsed. -->
+  <link rel="modulepreload" href="../../assets/car-arcade/vendor/three.module.js">
+  <link rel="modulepreload" href="street-assets.js">
+  <link rel="modulepreload" href="simulation.js">
 </head>
 <body>
   <main id="game" aria-label="Capital Drive Canberra driving game">
