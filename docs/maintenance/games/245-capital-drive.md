@@ -1636,6 +1636,31 @@ captions identify who is speaking. [Gameplay and visual evidence](../../verifica
 · [Landmark architecture](../../capital-drive-landmark-fidelity.md)
 · [Seven Dickson and Lyneham frontages](../../capital-drive-north-frontages.md)
 
+## Jump pose and boot cost — 1 December 2026
+
+Reported: jumping animation played backwards and loading felt slow. The jump
+physics were correct (launch 5, gravity 13, apex about 1 m in 0.4 s), and the
+tick order in `gameplay.js` decrements velocity before integrating position, so
+the launch tick already gains height. The defect was in the airborne rig in
+`actor-view.js`: the hips used a negative `rotation.x`, which is a backward
+swing because the adult faces local -Z (the aim pose rotates an arm to +π/2 to
+point it forward). Measured on the player rig at `jumpHeight: 0.8`, the airborne
+knee sat at z +0.123, behind the hip; the hip angle is now positive and the knee
+sits at z -0.123 in front of it, with the knee bend unchanged. The torso bob was
+not frozen mid-air: `body.position` is reset every update, so it simply reads
+zero while airborne. Jump arc monotonicity, the airborne tuck direction and the
+bob reset are asserted in `scripts/test_capital_actors.mjs`.
+
+Boot work removes two serial costs without touching the cache seal or the
+manifest. `decodeCapitalMapResponses` awaited 17 response bodies one at a time;
+it now drains them concurrently and keeps source order. `index.html` preloads
+the three heaviest first-order imports of `script.js` (vendored Three,
+`street-assets.js`, `simulation.js`) so they download while `script.js` is still
+arriving instead of after its import list parses.
+`scripts/test_capital_modulepreloads.mjs` re-derives the entry import graph and
+fails on a preload that is not a real import. No view creation was deferred:
+this codebase has no idle-callback boot precedent, so that change was skipped.
+
 ## Future outlook
 
 Profile a repeatable inner-south route on the intended N100; refine landmark
