@@ -221,7 +221,7 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
   }
   const stats = { count: paths.length ? POPULATION : 0, visible: 0, detailed: 0, paths: paths.length,
     drawCalls: 0, triangles: 0, recycled: 0, capacity: MAX_POPULATION, collisionCandidates: 0, collisionQueries: 0, localPathCandidates: 0, seated: 0, drinking: 0, working: 0, routineSites: 0,
-    seatedCapacity: 0, drinkingCapacity: COFFEE_CAP, workerCapacity: WORKER_CAP };
+    seatedCapacity: 0, drinkingCapacity: COFFEE_CAP, workerCapacity: WORKER_CAP, retaliatorCount: 0 };
   const spawn = map.spawn || { x: 0, z: 0, yaw: 0 };
   const anchors = (map.landmarks || []).filter(p => ['manuka', 'kingston', 'telopea'].includes(p.id));
   const civic = (map.landmarks || []).find(p => p.id === 'canberra-centre');
@@ -229,7 +229,7 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
   const populationAt = target => paths.length ? (civic && Math.hypot(target.x - civic.x, target.z - civic.z) < 650 ? MAX_POPULATION : POPULATION) : 0;
   const pool = [], residents = [], events = [];
   const peopleCells = new Map(), peopleById = new Map();
-  let crime = null, clock = 0;
+  let crime = null, clock = 0, wantedLevel = 0;
   const pendingAlerts = [];
   function rebuildPeopleGrid() {
     peopleCells.clear(); peopleById.clear();
@@ -269,7 +269,7 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
     person.angerOffender = null;
     person.reactionTimer = 0; person.stun = 0; person.knockdown = 0;
     person.recklessExposure = 0; person.drivingReportCooldown = 0;
-    person.hitCooldown = 0; person.witnessCooldown = 0; person.retaliationCooldown = 0;
+    person.hitCooldown = 0; person.witnessCooldown = 0; person.retaliationCooldown = 0; person.retaliate = false;
     person.playerHitTimer = 0; person.crimePhase = null; person.pendingAlert = false;
     person.crew = null; person.backupTimer = 0; person.backupCooldown = 0; person.backupYaw = null;
     person.impactTime = 0; person.impactSerial = 0; person.impactStrength = 0;
@@ -308,6 +308,8 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
     const appearance = appearanceForPerson(i);
     residents.push({ ...appearance, id: i, appearance, direction, speed, phase,
       personality: i % 5 === 0 ? 'assertive' : i % 3 === 0 ? 'wary' : 'reserved',
+      // Deterministic bravery from the stable id hash: one in six adults shoves back.
+      bold: i % 6 === 0,
       ambient: i % 12 === 0 ? 'coffee' : i % 12 === 1 ? 'work' : i % 12 === 2 ? 'phone' : i % 12 === 3 ? 'wait' : 'walk',
     });
   }
@@ -558,6 +560,16 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
   }
   function react(p, source, kind, hit = false, report = true) {
     const gun = ['pistol', 'gunshot', 'firearm', 'shot', 'fire'].includes(kind);
+    // Bold bystanders (one in six) shoulder the player back after a witnessed
+    // punch-up or vehicle assault instead of scattering. They still flee from
+    // gunfire, once struck themselves, or while heavy police heat owns the endgame.
+    if (!hit && !gun && p.bold && p.playerHitTimer <= 0 && wantedLevel < 3 && p.health >= 60 &&
+      source.offenderId === 'player' && (kind === 'melee' || kind === 'vehicle assault')) {
+      p.retaliate = true; p.anger = 1; p.angerOffender = 'player'; p.fear = 0;
+      p.reactionTimer = 0; p.reaction = 'angry'; p.routine = 'walk'; p.returning = Boolean(p.site); p.stopped = false;
+      return;
+    }
+    if (gun || hit) p.retaliate = false;
     p.fear = Math.max(p.fear, gun ? 1 : 0.65);
     p.fleeX = source.x; p.fleeZ = source.z;
     // Gunfire, crashes and explosions scatter bodies off the walking line; an
@@ -685,9 +697,10 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
     }
   }
   let recycleTimer = 0;
-  function update(player, dt, traffic = [], hasLineOfSight) {
+  function update(player, dt, traffic = [], hasLineOfSight, wanted = 0) {
     if (disposed || !(dt > 0)) return;
     dt = Math.min(dt, 0.1); recycleTimer += dt; clock += dt;
+    wantedLevel = Number.isFinite(wanted) ? Math.max(0, Math.min(5, Math.floor(wanted))) : wantedLevel;
     for (let i = pendingAlerts.length - 1; i >= 0; i--) {
       const entry = pendingAlerts[i];
       if (entry.at > clock) continue;
@@ -752,17 +765,27 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
         p.routine = 'interrupted'; p.returning = Boolean(p.site); p.fear = Math.max(p.fear, 0.8);
         if (p.knockdown <= 0 && p.stun <= 0) p.reaction = 'compliant';
       }
+      if (p.retaliate && (wantedLevel >= 3 || p.health < 60 || p.playerHitTimer > 0)) {
+        p.retaliate = false;
+        // Police own the endgame: bold holdouts scatter once stars climb to 3.
+        if (wantedLevel >= 3 && p.knockdown <= 0 && p.stun <= 0 && p.reactionTimer <= 0)
+          react(p, { x: player.x, z: player.z, offenderId: 'player' }, 'melee', false, false);
+      }
       const backing = p.backupTimer > 0 && !coerced && p.health > 0 && p.knockdown <= 0 && p.stun <= 0 &&
         speed < 3 && gap < CREW_RADIUS && (!hasLineOfSight || hasLineOfSight(p,player));
-      if (backing) {
+      // A bold retaliator closes on the player and lands 2 HP shove pulses
+      // through the same retaliation event the crew backup path already uses.
+      const avenging = p.retaliate && !coerced && p.health > 0 && p.knockdown <= 0 && p.stun <= 0 &&
+        speed < 3 && gap < 40 && (!hasLineOfSight || hasLineOfSight(p,player));
+      if (backing || avenging) {
         p.reaction = 'angry'; p.backupYaw = Math.atan2(dx,dz);
       }
-      if (!coerced && p.reaction === 'angry' && (backing || p.angerOffender === 'player') && gap < 2.1 && p.retaliationCooldown <= 0 &&
+      if (!coerced && p.reaction === 'angry' && (backing || avenging || p.angerOffender === 'player') && gap < 2.1 && p.retaliationCooldown <= 0 &&
         (!hasLineOfSight || hasLineOfSight(p, player))) {
-        emit({ type: 'retaliation', kind: 'melee', x: p.x, z: p.z, personId: p.id, targetId: 'player', damage: 5 });
-        p.retaliationCooldown = 2.2;
+        emit({ type: 'retaliation', kind: 'melee', x: p.x, z: p.z, personId: p.id, targetId: 'player', damage: avenging ? 2 : 5 });
+        p.retaliationCooldown = avenging ? 2 : 2.2;
       }
-      if (backing) {
+      if (backing || avenging) {
         const beforeX = p.x, beforeZ = p.z;
         const stride = Math.min(2.2 * dt, Math.max(0,gap - 1.55));
         if (stride > 0) moveImpactBody(p, -dx / gap * stride, -dz / gap * stride);
@@ -877,6 +900,7 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
       assignCrews(player);
     }
     rebuildPeopleGrid(); render(player, dt);
+    stats.retaliatorCount = pool.reduce((total, p) => total + (p.retaliate ? 1 : 0), 0);
   }
   function getCrimeTarget(id) {
     if (!(typeof id === 'number' && Number.isInteger(id)) && !(typeof id === 'string' && /^(ped:)?\d+$/.test(id))) return null;
@@ -908,7 +932,7 @@ export function createPedestrians(scene, map, heightAt, { entrances = [], moveAc
     snapshot() { return Object.freeze(pool.map(p => Object.freeze({ id: p.id, appearanceKey: p.appearance.key, appearance: p.appearance, x: p.x, y: p.y, z: p.z,
       yaw: p.backupYaw ?? (p.routine === 'coffee' && p.reaction === 'calm' ? p.site.yaw : p.yaw + (p.direction < 0 ? Math.PI : 0)), roadId: p.path.roadId, roadName: p.path.name,
       sidewalkOffset: p.path.offset, yieldTimer: p.yieldTimer, escape: p.escape, stopped: p.stopped, phase: p.phase,
-      routine: p.routine, ambient: p.ambient, routineClock: p.routineClock, returning: p.returning, personality: p.personality,
+      routine: p.routine, ambient: p.ambient, routineClock: p.routineClock, returning: p.returning, personality: p.personality, bold: p.bold, retaliate: p.retaliate,
       seat: null, crew: p.crew?.name ?? null, backing: p.backupYaw !== null,
       routineSite: p.site ? Object.freeze({ x: p.site.x, z: p.site.z, roadId: p.path.roadId }) : null,
       threatened: p.playerHitTimer > 0, lastPlayerHit: p.playerHitTimer > 0, crimePhase: p.health > 0 ? p.crimePhase : null,

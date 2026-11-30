@@ -508,3 +508,71 @@ for (const ring of [courtyard, subdivideRing(courtyard)]) {
   checkSidewalks(0, ring.slice().reverse(), false, [1], 'reversing the footprint preserves the courtyard');
 }
 console.log('PASS shoreline clearance across positive and negative grid rows and compact/segmented concave courtyards');
+
+// Bold civilians retaliate: one in six adults, chosen deterministically from
+// the stable id, witnesses a player punch-up and shoves back at 2 HP through
+// the same retaliation event the crew backup path already uses.
+const brawl = createPedestrians(new THREE.Scene(), fixture, heightAt);
+brawl.resetPopulation(origin);
+const crowd = brawl.snapshot();
+assert(crowd.every(p => p.bold === (p.id % 6 === 0)), 'bravery is deterministic from the stable ped id');
+assert.equal(crowd.filter(p => p.bold).length, 6, 'roughly one in six of the 36 adults is bold');
+const boldOne = crowd.find(p => p.bold && p.health > 0);
+brawl.drainEvents();
+brawl.alert({ x: boldOne.x, z: boldOne.z, radius: 3, kind: 'melee', offenderId: 'player' });
+const turned = brawl.snapshot().find(p => p.id === boldOne.id);
+assert.equal(turned.retaliate, true, 'a bold witness of a player punch-up enters the retaliate state at once');
+assert.equal(turned.reaction, 'angry');
+assert(brawl.snapshot().filter(p => !p.bold).every(p => !p.retaliate), 'non-bold adults never retaliate');
+const playerPose = { x: boldOne.x + 6, z: boldOne.z, speed: 0 };
+brawl.update(playerPose, 1 / 30);
+assert.equal(brawl.stats.retaliatorCount, brawl.snapshot().filter(p => p.retaliate).length, 'retaliatorCount matches the pool');
+// The retaliator closes on a standing player and lands periodic 2 HP shoves.
+for (let i = 0; i < 240; i++) { brawl.update(playerPose, 1 / 30); brawl.drainEvents(); }
+const closed = brawl.snapshot().find(p => p.id === boldOne.id);
+assert(Math.hypot(closed.x - playerPose.x, closed.z - playerPose.z) <= 2.2, 'the bold retaliator closes to melee range');
+const shoveFrames = [];
+for (let i = 0; i < 300; i++) {
+  brawl.update(playerPose, 1 / 30);
+  if (brawl.drainEvents().some(e => e.type === 'retaliation' && e.personId === boldOne.id)) shoveFrames.push(i);
+}
+assert(shoveFrames.length >= 3, 'shove pulses repeat while the retaliator stays in range');
+for (let i = 1; i < shoveFrames.length; i++) assert(shoveFrames[i] - shoveFrames[i - 1] >= 55, 'shoves land roughly every two seconds');
+// Re-running the approach collects the same melee-channel events with 2 HP damage.
+brawl.drainEvents();
+const freshEvents = [];
+for (let i = 0; i < 90; i++) {
+  brawl.update(playerPose, 1 / 30);
+  freshEvents.push(...brawl.drainEvents().filter(e => e.type === 'retaliation' && e.personId === boldOne.id));
+}
+assert(freshEvents.length >= 1 && freshEvents.every(e => e.targetId === 'player' && e.kind === 'melee' && e.damage === 2),
+  'shoves route through the existing melee retaliation channel at 2 HP');
+// A struck bold adult flees instead of retaliating.
+brawl.strike({ x: closed.x, z: closed.z, range: 2, damage: 20, kind: 'melee', offenderId: 'player' });
+const hurt = brawl.snapshot().find(p => p.id === boldOne.id);
+assert.equal(hurt.health, 80);
+assert.equal(hurt.retaliate, false, 'a struck bold adult drops the retaliate state');
+brawl.update(playerPose, 1 / 30);
+const fled = brawl.snapshot().find(p => p.id === boldOne.id);
+assert(!fled.retaliate && fled.reaction !== 'angry', 'the struck retaliator flees or reels, never keeps attacking');
+// Heavy police heat owns the endgame: no bold retaliation at wanted 3+.
+brawl.resetPopulation(origin);
+brawl.update({ x: 0, z: -30, speed: 0 }, 1 / 30, [], null, 3);
+const boldTwo = brawl.snapshot().find(p => p.bold && p.health > 0);
+brawl.alert({ x: boldTwo.x, z: boldTwo.z, radius: 3, kind: 'melee', offenderId: 'player' });
+assert.equal(brawl.snapshot().find(p => p.id === boldTwo.id).retaliate, false, 'no bold retaliation while the player is wanted at three stars');
+// An active retaliator stands down and flees when the wanted level climbs to 3.
+brawl.update({ x: 0, z: -30, speed: 0 }, 1 / 30, [], null, 0);
+brawl.alert({ x: boldTwo.x, z: boldTwo.z, radius: 3, kind: 'melee', offenderId: 'player' });
+assert.equal(brawl.snapshot().find(p => p.id === boldTwo.id).retaliate, true, 'the same bold adult retaliates once heat clears');
+brawl.update({ x: boldTwo.x, z: boldTwo.z, speed: 0 }, 1 / 30, [], null, 3);
+const stoodDown = brawl.snapshot().find(p => p.id === boldTwo.id);
+assert.equal(stoodDown.retaliate, false, 'three stars make the retaliator stand down');
+assert(['flee', 'panic', 'stunned'].includes(stoodDown.reaction), 'the stand-down flees the player');
+// reset clears retaliation state everywhere.
+brawl.resetPopulation(origin);
+assert(brawl.snapshot().every(p => !p.retaliate), 'resetPopulation clears every retaliate flag');
+brawl.update({ x: 0, z: -30, speed: 0 }, 1 / 30);
+assert.equal(brawl.stats.retaliatorCount, 0, 'retaliatorCount resets with the population');
+brawl.dispose(); brawl.dispose();
+console.log('PASS bold civilian retaliation: deterministic 1-in-6 bravery, melee-channel 2 HP shoves on a ~2s pulse, flee when struck, no retaliation at wanted 3+, reset clears');

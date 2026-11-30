@@ -63,6 +63,7 @@ import {createZebraCrossingsView} from './zebra-crossings-view.js';
 import {createEquipment} from './equipment.js';
 import {createEquipmentView} from './equipment-view.js';
 import { createPedestrians } from './pedestrians.js';
+import { createPedChatter } from './ped-chatter.js';
 import { createNeighbourhoodDetails } from './neighbourhood.js';
 import { createMapProjection, drawMapDetail, mapPointFromClient } from './map-projection.js';
 import { createGameplay } from './gameplay.js';
@@ -554,6 +555,7 @@ let cameraReady = false, raf = 0, frameCount = 0;
 let compatibility = false;
 const parkedResources = [];
 let pedestrians, neighbourhood;
+let pedChatter;
 let training=createCareerTraining();
 let gameplay, progression, actorView, landmarkView, northPlacesView, regionalLandmarksView, streetUI, addressSearch;
 let anuCampusView,macquarieShopsView;
@@ -4028,6 +4030,7 @@ function animate(time) {
       simulation.step(1 / 60, tracking||walking||gameplay.state.recovery||gameplay.state.vehicleHealth<=0 ? { brake: true } : input(), focus());
       campaignScenes.syncCarPose(simulation.player,playerCarKey);
       if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)streetEvents?.step(1/60);
+      if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)pedChatter?.step(1/60,pedestrianFocus);
       updateAircraft(1/60);
       if(watercraft?.isActive&&!tracking&&!gameplay.state.recovery){
         const drive=input();
@@ -4151,7 +4154,7 @@ function animate(time) {
   stealthContractView?.update(activeMission?.stealth?(activeMission.target.roomId?null:[activeMission.target]):activeMission?.target.kind==='assassination'?assassinationMarkers:railHeistMarker?[railHeistMarker]:null,p);
   watercraftView?.update(watercraftViewState,p);
   pedestrianFocus.x=p.x;pedestrianFocus.z=p.z;pedestrianFocus.yaw=p.yaw;pedestrianFocus.speed=gameplay.state.mode==='vehicle'?p.speed:0;
-  pedestrians?.update(pedestrianFocus, activeDt, simulation.traffic,simulation.hasLineOfSight);
+  pedestrians?.update(pedestrianFocus, activeDt, simulation.traffic,simulation.hasLineOfSight, gameplay.state.wanted);
   placeCar(playerMesh, simulation.player, activeDt);
   const car=simulation.player;
   nitroView?.update(playerMesh,BY_ID[car.modelId],started&&gameplay.state.mode==='vehicle'&&!gameplay.state.passenger&&simulation.driving.nitroActive,activeDt);
@@ -4524,6 +4527,9 @@ async function boot() {
   world.update(simulation.player, {maxLoads:0});
   streetDealers=createStreetDealers(map,{heightAt:world.heightAt,avoidPoints:micromobility.snapshot().assets});dealerView=compatibility?emptyView():createStreetDealersView(scene,world.heightAt);
   pedestrians=createPedestrians(scene,map,world.heightAt,{moveActor:(actor,dx,dz,radius)=>simulation.moveActor(actor,dx,dz,radius),entrances:[...ALL_STORES.map(s=>s.frontage).filter(Boolean),...CIVIC_INTERIOR_ENTRIES,...CAMPUS_GATES,...(neighbourhood.entries||[]),...streetDealers.services]});
+  pedChatter=createPedChatter({seed:Math.floor(atmosphere.snapshot().hour)+1,notify,
+    people:()=>interiors.active?[]:pedestrians.snapshot(),hour:()=>atmosphere.snapshot().hour,
+    wanted:()=>gameplay?.state.wanted||0});
   map.landmarks.push(...streetDealers.services.map(site=>({...site,aliases:['street dealer','arms dealer','weapons contact'],description:'Fictional street contact'})));
   neighbourhood.update(simulation.player);
   landmarkView = compatibility ? { update() {}, dispose() {}, stats: {} } : createLandmarksView(scene, map, world.heightAt);
@@ -4873,6 +4879,6 @@ window.addEventListener('pagehide', event => {
   shoppingView?.dispose();campusView?.dispose();civicView?.dispose();noodleShopView?.dispose();interiorView?.dispose();indoorActorView?.dispose();
   wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();zebraCrossingsView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();schoolsView?.dispose();sportsGroundsView?.dispose();
   campaignScenes?.clear();campaignScenesView?.dispose();contractTarget?.clear();assassinationSiteView?.dispose();indoorCampaignScenesView?.dispose();headlightsView?.dispose();policeSupportView?.dispose();
-  pedestrians?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
+  pedestrians?.dispose(); pedChatter?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
 });
 boot().then(() => setupGameCache({canReload:()=>!started})).catch(showGameStartupError);
