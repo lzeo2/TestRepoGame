@@ -1685,6 +1685,34 @@ lock. `scripts/test_capital_pointer_lock.mjs` asserts gesture gating, menu
 release, foot/orbit routing, the OFF setting, session error fallback, the ESC
 relock rule and snapshot/dispose against stubbed DOM objects.
 
+### Street fixer contact Dee, 30 November 2026
+
+Street crime now has an in-fiction guide instead of start-of-heist text walls.
+New `Games/Capital Drive/fixer.js` exports `createFixer({notify, activeJob,
+carjacking, heist, burglary, stealth, now})`; a single contact "Dee" (a fixer,
+no campaign character, no campaign-plot references, Australian register) texts
+one short line per state transition or first approach: carjack start, its
+challenge phase and completion; heist approach at 120 m, 30 m and heist start
+for a routed or live heist site; theft/delivery job start plus one 120 m
+approach line per stage target; burglary lock start, entry and alarm. Lines are
+keyed once per job instance in a Set, an 8 s global gap drops (never queues)
+an early second line, and Dee is silent when nothing is live, paused or in
+campaign mode (ambient talk stays ped-chatter's domain, campaign radio owns
+campaign dialogue). Delivery reuses the existing `notify()` toast with a
+`Dee ·` prefix; there is no new DOM, panel or phone UI. `script.js` creates the
+fixer after `streetUI`, steps it beside `pedChatter` in the 60 Hz tick with
+`focus()` coordinates, `gameplay.state.carjacking`, `progression.state.activeJob`,
+the live heist snapshot plus `robberyLocations`, `burglary.snapshot()` and the
+routed `destination`, and disposes it in the pagehide chain next to
+`pedChatter`. The heist guidance strings in `heist-activities.js` (board, ride,
+puzzle, cash release, cash pickup, rail exit prompts and the employee threat
+prompt) were shortened to single-fact instructions with no logic changes;
+`gameplay.js` keeps its short carjack mechanic toasts, so approach guidance is
+Dee's alone. Regression: new `scripts/test_capital_fixer.mjs` (ordered carjack
+sequence, 120/30/inside gates, gap drop, silence, word limits, re-approach and
+disposal); `test_capital_heist_activities.mjs`, `test_capital_heist_guidance.mjs`,
+`test_capital_ped_chatter.mjs` and `test_capital_progression.mjs` still pass.
+
 ## Future outlook
 
 Profile a repeatable inner-south route on the intended N100; refine landmark

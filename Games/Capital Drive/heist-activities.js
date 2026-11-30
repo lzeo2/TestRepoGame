@@ -18,7 +18,7 @@ const EMPTY = Object.freeze({ active: false, site: null, phase: null, guidance: 
 const THREAT_RANGE = 3.2;
 const HOSTAGE_SECONDS = 12;
 const THREAT_DOT = Math.cos(Math.PI / 4);
-const THREAT_PROMPT = 'Aim at the employee (Z / right mouse, or AIM), then press E / USE. A recent melee hit also counts.';
+const THREAT_PROMPT = 'Aim at the employee (Z / right mouse / AIM), then press E / USE. A recent melee hit also counts.';
 const isPoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const toPoint = p => Object.freeze({ x: p.x, z: p.z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -350,11 +350,11 @@ export function createHeistActivities({ sites = [], onHeat, onReward, canSee = (
     let substep = 1, nextAction = '', feedback = '';
     if (phase === 'board') {
       target = { ...(site.boarding || site), name: 'Board light rail' };
-      guidance = 'Walk to the marked boarding stop. Press E / USE when the train boarding prompt appears.';
+      guidance = 'Walk to the marked boarding stop and press E / USE to board.';
       nextAction = 'Board at the marked stop';
     } else if (phase === 'ride') {
       if (site.pickup) target = { ...site.pickup, name: 'Parcel pickup stop' };
-      guidance = 'Stay on board until the marked parcel pickup stop. When stopped there, press E / USE to read the dispatch note and identify the parcel.';
+      guidance = 'Stay on board to the marked pickup stop, then press E / USE for the dispatch note.';
       substep = 2; nextAction = 'Ride to the parcel pickup stop';
     } else if (phase === 'dispatch') {
       substep=3; nextAction='Identify the parcel from the dispatch note';
@@ -367,7 +367,7 @@ export function createHeistActivities({ sites = [], onHeat, onReward, canSee = (
       substep = site.kind === 'rail' ? 4 : site.kind === 'bank' ? 2 : 1;
       nextAction = `Match symbol ${index + 1} of ${sequence.length}`;
       feedback = current.feedback || '';
-      guidance = `Copy the highlighted game symbol ${index + 1}/${sequence.length}: press ${BUTTONS[sequence[index]]} on the keyboard or tap the matching symbol button. Release each button before the next. ${feedback}`;
+      guidance = `Copy the highlighted symbol ${index + 1}/${sequence.length}: press ${BUTTONS[sequence[index]]} (or tap it). Release before the next. ${feedback}`;
       challenge = Object.freeze({ active: true, kind: 'heist', phase: 'cue', label: `${rules.label} · Step ${substep}/${stepCount}`, sequence, index, mistakes,
         maxMistakes: 3, expectedKey: sequence[index], instruction: `${index + 1}/${sequence.length} · PRESS ${BUTTONS[sequence[index]]}`, guidance: `${feedback} E / USE cancels this attempt.` });
     } else if (phase === 'surrender') {
@@ -376,14 +376,14 @@ export function createHeistActivities({ sites = [], onHeat, onReward, canSee = (
       guidance = site.kind==='bank'?(site.vaultPuzzle?'E / USE at the marked vault console.':'E / USE at the cash release console.'):`E / USE to take the ${rules.loot}.`;
     } else if(phase==='release'){
       indoorTarget=current.console; substep=2; nextAction='Wait for the game release meter';
-      guidance=`Stay at the marked release console until the meter fills · ${Math.ceil(current.releaseRemaining)}s. No extra button press is needed. Leaving cancels this attempt.`;
+      guidance=`Stay at the marked release console until the meter fills · ${Math.ceil(current.releaseRemaining)}s. No button needed; leaving cancels.`;
     } else if(phase==='loot'){
       indoorTarget=current.loot; substep=3; nextAction='Collect the marked cash pickup';
-      guidance='Cash unlocked. Walk to the separate marked cash pickup and press E / USE. The console does not collect it.';
+      guidance='Cash unlocked. Press E / USE at the marked cash pickup, not the console.';
     } else {
       if (current.awaitingExit) indoorTarget = current.exit;
       substep=stepCount; nextAction='Leave the pickup area';
-      guidance = current.awaitingDismount ? 'Leave the train at a stop using E / USE when the exit prompt appears, then follow the distance objective.' :
+      guidance = current.awaitingDismount ? 'Leave the train at a stop (E / USE), then follow the distance objective.' :
         current.awaitingExit ? (indoorTarget ? 'Follow the exit marker. Press E / USE at the door to exit the building.' : 'Press E / USE at the door to exit the building.') :
         current.escapeRemaining > 0 ? `Move ${current.escapeRemaining} m farther from the pickup.` :
           'Lose your wanted stars to complete the heist.';

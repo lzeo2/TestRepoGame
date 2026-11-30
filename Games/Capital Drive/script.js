@@ -73,6 +73,7 @@ import {createCampaignRadio} from './campaign-radio.js';
 import { createProgression, JETPACK_OFFER } from './progression.js';
 import { createActorView } from './actor-view.js';
 import { createStreetUI } from './street-ui.js';
+import { createFixer } from './fixer.js';
 import { createAddressSearch } from './address-search.js';
 import { PARK_AMENITIES } from './park-amenities.js';
 import { createParkAmenitiesView } from './park-amenities-view.js';
@@ -557,7 +558,7 @@ let cameraReady = false, raf = 0, frameCount = 0;
 let compatibility = false;
 const parkedResources = [];
 let pedestrians, neighbourhood;
-let pedChatter;
+let pedChatter, fixer;
 let training=createCareerTraining();
 let gameplay, progression, actorView, landmarkView, northPlacesView, regionalLandmarksView, streetUI, addressSearch;
 let anuCampusView,macquarieShopsView;
@@ -4036,6 +4037,7 @@ function animate(time) {
       campaignScenes.syncCarPose(simulation.player,playerCarKey);
       if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)streetEvents?.step(1/60);
       if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)pedChatter?.step(1/60,pedestrianFocus,{visible,aimYaw:footCameraYaw});
+      if(!paused()&&!campaign.state.active)fixer?.update(1/60,{pose:focus(),driving:gameplay.state.mode==='vehicle',destination});
       updateAircraft(1/60);
       if(watercraft?.isActive&&!tracking&&!gameplay.state.recovery){
         const drive=input();
@@ -4741,6 +4743,13 @@ async function boot() {
   streetUI = createStreetUI({ gameplay, progression, simulation, vehicles, notify, openDialog, closeDialogs,
     onVehicleSelected: applyPlayerVehicle, onRoute: routeTo, saveCareer, isSandbox,campaign,isCampaign:()=>gameMode==='campaign',getContext:careerContext,onJobs:openWork,interactionHint:interiorHint,onWorkout:()=>{closeDialogs();const station=activities.nearest(focus(),availableHouseStation);if(!station||!isWorkoutKind(station.kind)){notify('Walk beside the bench, treadmill, weights or rower. Press E to train.');return;}beginMini(station.id);} });
   applyPlayerVehicle({ modelId: selectedCar, color: selectedPaint, health: 100 });
+  // Street guide contact: texts short staged lines through the existing toast.
+  fixer=createFixer({notify,now:()=>performance.now()/1000,
+    activeJob:()=>progression.state.activeJob,
+    carjacking:()=>gameplay.state.carjacking,
+    heist:()=>heists?.active?{active:true,site:heists.snapshot().site,sites:robberyLocations}:{active:false,site:null,sites:robberyLocations},
+    burglary:()=>burglary.snapshot(),
+    stealth:()=>null});
   buses=createBuses(map,simulation);
   rideService=createRideService(map,simulation,{heightAt:world.heightAt,canPay:fare=>isSandbox()||progression.state.cash>=fare,pay:fare=>{if(isSandbox())return true;const result=progression.payRide(fare,careerContext());if(result.ok)saveCareer();return result.ok;}});
   rideView=compatibility?emptyView():createRideServiceView(scene,world.heightAt,{vehicleHeightAt:world.vehicleHeightAt});
@@ -4915,6 +4924,6 @@ window.addEventListener('pagehide', event => {
   shoppingView?.dispose();campusView?.dispose();civicView?.dispose();noodleShopView?.dispose();interiorView?.dispose();indoorActorView?.dispose();
   wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();zebraCrossingsView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();schoolsView?.dispose();sportsGroundsView?.dispose();
   campaignScenes?.clear();campaignScenesView?.dispose();contractTarget?.clear();assassinationSiteView?.dispose();indoorCampaignScenesView?.dispose();headlightsView?.dispose();policeSupportView?.dispose();
-  pedestrians?.dispose(); pedChatter?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
+  pedestrians?.dispose(); pedChatter?.dispose(); fixer?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
 });
 boot().then(() => setupGameCache({canReload:()=>!started})).catch(showGameStartupError);
