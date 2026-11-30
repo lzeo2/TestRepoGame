@@ -202,6 +202,16 @@ settlePose();
 assert(Math.abs(hip.rotation.x) < 1e-5, 'stopped gait settles to idle');
 state.actor.jumpHeight = .8; view.update(state, options);
 assert(Math.abs(find('Adult player').position.y - heightAt(2, 3) - .835) < 1e-10, 'jump lift follows simulation');
+// Local -Z is facing (the aim pose uses +x rotation to point the arm forward), so
+// an airborne tuck needs a positive hip angle to bring the knee in front of it.
+// Blended joints need a few ticks to reach the airborne target.
+for (let i = 0; i < 8; i++) view.update(state, options);
+root.updateMatrixWorld(true);
+const airborneKnee = new THREE.Vector3();
+find('Knee').getWorldPosition(airborneKnee);
+assert(hip.rotation.x > .2, 'airborne hips swing forward, not backwards');
+assert(airborneKnee.z < find('Hip').getWorldPosition(new THREE.Vector3()).z - .1, 'airborne knee sits in front of the hip');
+assert(find('Knee').rotation.x > .5, 'airborne knee stays bent behind the driven thigh');
 state.police = Array.from({length:4},(_,i) => ({mode:'foot',active:true,health:100,x:i*2,z:4,yaw:.5,speed:2,car:{x:i*9,z:-12,yaw:1,active:true}}));
 view.update(state,options);
 assert.equal(view.stats.officers,4,'four foot officers remain visible');
@@ -379,5 +389,36 @@ diveState.actor.skydive='fall';diveState.actor.impactTime=.3;diveState.actor.imp
 diveView.update(diveState,{dt:1/60});assert.equal(diveView.stats.ragdoll.phase,'flinch','actual impact retains priority over a dive flag');
 diveView.dispose();diveView.dispose();assert.equal(diveScene.children.length,0);
 console.log('PASS canopy-free dive/flare/landing poses, impact priority, pause, authoritative translation and unchanged resource budgets');
+// Jump arc: integrate the gameplay launch (5) and gravity (13) per tick exactly
+// as gameplay.js does (velocity decremented before the position step) and check
+// what the renderer actually presents.
+function jumpProbe(){
+  const scene=new THREE.Scene(),v=createActorView(scene,()=>0,{policeLimit:0,policeCars:false});
+  const player=scene.getObjectByName('Adult player'),hip=player.getObjectByName('Hip'),knee=player.getObjectByName('Knee');
+  const state={mode:'foot',actor:{x:0,z:0,yaw:0,speed:0,jumpHeight:0},weapon:'unarmed',aiming:false,attackTimer:0,reloading:0,police:[],shots:[]};
+  const dt=1/60,heights=[],kneeZ=[],bobs=[];
+  let velocity=0,height=0;
+  for(let frame=0;frame<75;frame++){
+    if(frame===0)velocity=5;
+    velocity-=13*dt;height=Math.max(0,height+velocity*dt);if(height===0)velocity=0;
+    state.actor.jumpHeight=height;
+    v.update(state,{dt});
+    player.updateMatrixWorld(true);
+    heights.push(player.position.y-.035);bobs.push(player.getObjectByName('Torso').position.y);
+    kneeZ.push(knee.getWorldPosition(new THREE.Vector3()).z-hip.getWorldPosition(new THREE.Vector3()).z);
+  }
+  v.dispose();v.dispose();assert.equal(scene.children.length,0);
+  return {heights,kneeZ,bobs};
+}
+const jump=jumpProbe(),apex=Math.max(...jump.heights),apexFrame=jump.heights.indexOf(apex);
+assert(jump.heights[0]>0,'the launch tick already gains height: velocity is decremented before the position step');
+assert(Math.abs(jump.heights[0]-(5-13/60)/60)<1e-9,'launch gain matches the documented integration order');
+assert(apex>.9&&apex<1,'apex stays on the unchanged 5 launch and 13 gravity');
+assert(apexFrame>20&&apexFrame<28,'apex arrives around four tenths of a second in');
+for(let i=1;i<=apexFrame;i++)assert(jump.heights[i]>jump.heights[i-1],`jump rises before the apex at frame ${i}`);
+for(let i=apexFrame+1;i<jump.heights.length;i++)assert(jump.heights[i]<=jump.heights[i-1],`jump falls after the apex at frame ${i}`);
+assert(jump.heights.at(-1)===0,'the arc lands back on the ground');
+for(let frame=6;frame<apexFrame+3;frame++)assert(jump.kneeZ[frame]<-.1,'airborne knee stays in front of the hip through the whole rise');
+assert(jump.bobs.every(Number.isFinite)&&jump.bobs.every(value=>Math.abs(value)<.01),'torso bob is zeroed, never frozen at a stale phase, through the jump and landing');
 disposeCars();
 console.log(`PASS shared rounded adult/police identity and proportions, articulation/grounding, aim/reload/melee/jump, bounded outdoor/car-free indoor officers and gun/muzzle pools, pause/culling, finite transforms, disposal; ${stats.meshes} max draws, ${normalFootDraws} normal foot draws, ${stats.triangles} triangles, ${ownedGeometries.size} geometry resources`);

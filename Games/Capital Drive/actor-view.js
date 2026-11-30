@@ -442,7 +442,9 @@ export function createActorView(scene, heightAt, { policeLimit = POLICE_LIMIT, p
       if(!swimming&&!state.aiming&&attack===0&&jump===0&&finite(pose.impactTime)===0)body.position.y=Math.sin(clock*1.7)*.003*(1-moving);
       for (let i = 0; i < 2; i++) {
         const swing=stride*(i?-1:1)*(1-crouchAngle/1.14*.55);
-        legs[i].rotation.set(jump>.05?-.35:swing*gaitForward-crouchAngle,0,jump>.05?0:swing*gaitSide*.7);
+        // Airborne tuck drives the thigh forward: local -Z is facing, so a
+        // positive hip angle puts the knee in front of the hip.
+        legs[i].rotation.set(jump>.05?.35:swing*gaitForward-crouchAngle,0,jump>.05?0:swing*gaitSide*.7);
         knees[i].rotation.set(jump>.05?.75:2*crouchAngle+Math.max(0,-swing)*(.7+running*.65),0,0);
         arms[i].rotation.set(-swing*gaitForward*(.7+running*.25),0,(i?-1:1)*(.08+Math.abs(swing*gaitSide)*.18));
         elbows[i].rotation.set(-.12-running*.7-crouchAngle*.12,0,0);
