@@ -8,6 +8,7 @@
 // Pole heights, fence spacing and crossbar art are original procedural
 // artwork, not surveyed hardware.
 import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
+import { STREET_PALETTE } from './street-palette.js';
 import { indexStreetlights } from './streetlights.js';
 
 export const SPORTS_GROUNDS_VIEW_LIMITS = Object.freeze({
@@ -21,7 +22,7 @@ export function createSportsGroundsView(scene, grounds = [], heightAt = () => 0)
   const poleGeometry = new THREE.CylinderGeometry(.14, .2, 1, 6, 1, true);
   const crossbarGeometry = new THREE.BoxGeometry(1, 1, 1);
   const poleMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const steel = 0x9aa0a3, timber = 0xcfc9bd;
+  const steel = STREET_PALETTE.steel, timber = STREET_PALETTE.timber;
   const poles = new THREE.InstancedMesh(poleGeometry, poleMaterial, limits.poleCap);
   const crossbars = new THREE.InstancedMesh(crossbarGeometry, poleMaterial, limits.crossbarCap);
   poles.name = 'Sports-ground poles: floodlights, fences and goalposts';

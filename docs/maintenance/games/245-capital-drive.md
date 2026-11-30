@@ -625,7 +625,13 @@ deform and terminal interiors/airline services are absent. Two original stealabl
   or storage owner. `services.js` combines twenty-six mapped parody stores, the
   retained fictional Kingston gym/arms sites and three source-backed parody gyms.
   `stores.js`/`data/stores.json` pin source nodes and estimated public frontages.
-  `storefronts-view.js` presents twenty generic-capable facades plus a separately managed noodle restaurant in two batches.
+  `store-archetypes.js` models one franchise front per parody chain (big-box
+  supermarket, burger, newsagent, sushi, boots, wholefoods) and reuses it for
+  every site of that chain with id-seeded variation: footprint jitter within
+  +-10%, facade lightness shift within +-4%, and base wear 4-13%, all clamped to
+  the allocated frontage unit. Parody sign names are retained; unclassified
+  tenants keep the hand-rolled generic path. `storefronts-view.js` presents the
+  archetyped and generic facades plus a separately managed noodle restaurant in two batches.
 - `tutorial.js` observes nine guided-control lessons. The controller owns its
   separate small preference and menu-action serials, with no career rewards.
   `activity-ui.js` caches the existing panel's nodes and avoids unchanged DOM
@@ -846,6 +852,27 @@ font remain. All runtime data/imports/assets are local; developer caches and
 browser/geodata tooling stay outside the repository.
 
 ## Audit findings
+
+### Franchise storefront archetypes, 30 November 2026
+
+Repetitive chains are now modelled once and reused, like real life where every
+branch of a brand looks like the brand. `store-archetypes.js` supplies six
+frozen frontage recipes: supermarket (trademark sign band, deep awning, wide
+glazed entry, roller loading dock, parapet plant louvers), fast-food (bright
+fascia, twin drive-thru bumps, high windows), newsagency (magazine ledge,
+hanging bracket sign), sushi (dark timber fascia, glazed strips, blade sign),
+boots (high display windows) and wholefoods (green fascia, crate-lined front).
+Classification is name-based: the two Coles parody sites (Coals, Coals Dickson)
+and the three Super/Supa parody grocers share the supermarket brand front;
+MacDawdles, Newsweak, You Sushi, Toe Boots and Scoot Wholefoods each map to
+their own archetype, and the remaining nineteen tenants keep the hand-rolled
+generic facade. Per-site variation is seeded from the store id hash +-10%
+footprint, +-4% lightness, 4-13% base wear, sign plates excluded so brand
+signage stays exact. All parts stay shallow frontage overlays inside the
+allocated units (out ≤ .926 m, top < 3.2 m even at maximum jitter) and flow
+into the same two-batch, one-atlas merge; 5532 triangles total. Regression:
+new `test_capital_store_archetypes.mjs` plus the storefronts, exterior-mesh,
+world, city-controller, fixer and zebra suites.
 
 ### NPC personality lane, 29 November 2026
 
@@ -1712,6 +1739,41 @@ Dee's alone. Regression: new `scripts/test_capital_fixer.mjs` (ordered carjack
 sequence, 120/30/inside gates, gap drop, silence, word limits, re-approach and
 disposal); `test_capital_heist_activities.mjs`, `test_capital_heist_guidance.mjs`,
 `test_capital_ped_chatter.mjs` and `test_capital_progression.mjs` still pass.
+
+## Unified realism lane (this change)
+
+Playtester feedback (houses too similar, Manuka unlike real life, split-up
+gimmick features, roads leading nowhere) drove four bounded passes with no new
+textures and no per-feature draw-call growth. House realism:
+`suburb-character.js` gained `houseVariation()`, a deterministic per-house
+FNV-1a jitter inside each era's documented rules (roof pitch within +/-15%,
+wall tone drawn from the suburb profile with <=6% brightness nudge, era roof
+material vocabulary, ~40% entry verandah on the longest facade, window column
+count +/-20%); `world-view.js` consumes it for residential buildings, drawing
+porches into the existing chunk batches so variation costs zero new draw calls.
+Manuka: the surveyed `act-87705-0` block in `shopping-view.js` is reworked as
+an original 1930s Art Deco interpretation (cream/sand/pale-green render bays,
+horizontal banding, stepped parapet outline that never exceeds the surveyed
+height, vertical blade signboards, per-bay awning tone), and Manuka district
+storefronts in `storefront-materials.js` pull matching pastel render tones;
+facades remain original interpretations, never photo copies. Dangling roads:
+new `culdesacs.js` analyses the snapshot for endpoints with no other road
+within 18m; 871 minor (residential/living_street/service) dead ends were found
+and the 40 most street-critical gain instanced turning-circle discs in one
+draw call (`createCulDeSacView` wired beside the zebra view), while 28
+major-class dead ends (tertiary and above) are logged and left as surveyed,
+never faked. Cohesion: new `street-palette.js` exports the shared desaturated
+ACT tones; the zebra stripe base dropped pure white for worn 0xd8d8d2,
+streetlight masts and night glow pull the palette, and school signage and
+sports-ground fences follow it, so street-level features read as one climate.
+Regression: new `scripts/test_capital_culdesacs.mjs`; `test_capital_world.mjs`
+gains house-variation determinism, era bounds, porch placement and zero-draw-call
+assertions; `test_capital_zebra_crossings.mjs` asserts the worn stripe base;
+`test_capital_architecture.mjs` had a pre-existing broken data-URI loader
+(world-view imports added in 136d0132 were never rewritten), now fixed by
+resolving national/regional architecture and disused-bridge imports, no
+assertion weakened. Sibling views (streetlights, schools, sports grounds,
+landmarks, shopping, storefronts) all pass.
 
 ## Future outlook
 

@@ -1,6 +1,7 @@
 import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
 import { ZEBRA_LIMITS } from './zebra-crossings.js';
 import { indexStreetlights } from './streetlights.js';
+import { STREET_PALETTE } from './street-palette.js';
 
 export const ZEBRA_VIEW_LIMITS = Object.freeze({ ...ZEBRA_LIMITS, range: 520, refreshTile: 55 });
 
@@ -9,7 +10,7 @@ export const ZEBRA_VIEW_LIMITS = Object.freeze({ ...ZEBRA_LIMITS, range: 520, re
 export function createZebraCrossingsView(scene, crossings = [], heightAt = () => 0) {
   const limits = ZEBRA_VIEW_LIMITS;
   const geometry = new THREE.BoxGeometry(1, .02, 1);
-  const material = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false,
+  const material = new THREE.MeshBasicMaterial({ color: STREET_PALETTE.paint, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: -3 });
   const stripes = new THREE.InstancedMesh(geometry, material, limits.maxInstances);
   stripes.name = 'Signalised zebra crossings';

@@ -61,6 +61,7 @@ import {createRoadGuidanceView} from './road-guidance-view.js';
 import {createTrafficLightsView} from './traffic-lights-view.js';
 import {collectZebraCrossings} from './zebra-crossings.js';
 import {createZebraCrossingsView} from './zebra-crossings-view.js';
+import {createCulDeSacView} from './culdesacs.js';
 import {createEquipment} from './equipment.js';
 import {createEquipmentView} from './equipment-view.js';
 import { createPedestrians } from './pedestrians.js';
@@ -210,7 +211,7 @@ let jetpackBodies=[];
 const deliveryReceipts=new Map(),deliveryViewState={car:null};
 let rideService,rideView,aircraft,aircraftView,aircraftRescueHealth=null;
 let carRental;
-let signalsView,zebraCrossingsView,equipment,equipmentView;
+let signalsView,zebraCrossingsView,culDeSacView,equipment,equipmentView;
 let roadGuidanceView;
 const guidance=createRouteGuidance();
 let guidanceRoute=null,guideState=null,airGuideState=null,followYoober=false,followCourier=false;
@@ -4521,6 +4522,7 @@ async function boot() {
   highwayBarriersView=compatibility?emptyView():createHighwayBarriersView(scene,terrainSampler.heightAt,{roads:map.roads,roadHeightAt:terrainSampler.roadHeightAt});
   signalsView=compatibility?emptyView():createTrafficLightsView(scene,world.heightAt);
   zebraCrossingsView=compatibility?emptyView():createZebraCrossingsView(scene,collectZebraCrossings(map.trafficSignals,map.roads),terrainSampler.heightAt);
+  culDeSacView=compatibility?emptyView():createCulDeSacView(scene,map.roads,terrainSampler.heightAt);
   roadGuidanceView=compatibility?emptyView():createRoadGuidanceView(scene,(x,z,yaw)=>world.vehicleHeightAt({x,z,yaw}),{
     placePoint:(point,yaw)=>{
       const road=simulation.nearestRoad(point.x,point.z),width=road?roadProfile(road.road).driveWidth:8,offset=Math.min(2.3,width*.23);
@@ -4922,7 +4924,7 @@ window.addEventListener('pagehide', event => {
   policeRooms.clear();cutscenes.cancel();pendingCutscene=null;missionRing?.geometry.dispose();missionRing?.material.dispose();
   stopMini();roomPeopleView?.dispose();microView?.dispose();civicExtrasView?.dispose();
   shoppingView?.dispose();campusView?.dispose();civicView?.dispose();noodleShopView?.dispose();interiorView?.dispose();indoorActorView?.dispose();
-  wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();zebraCrossingsView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();schoolsView?.dispose();sportsGroundsView?.dispose();
+  wildlifeView?.dispose();streetAssetsView?.dispose();parkAmenitiesView?.dispose();streetlightsView?.dispose();zebraCrossingsView?.dispose();culDeSacView?.dispose();highwayBarriersView?.dispose();localDetailsView?.dispose();schoolsView?.dispose();sportsGroundsView?.dispose();
   campaignScenes?.clear();campaignScenesView?.dispose();contractTarget?.clear();assassinationSiteView?.dispose();indoorCampaignScenesView?.dispose();headlightsView?.dispose();policeSupportView?.dispose();
   pedestrians?.dispose(); pedChatter?.dispose(); fixer?.dispose(); neighbourhood?.dispose(); world?.dispose(); disposeCars(); renderer?.dispose();
 });

@@ -139,11 +139,44 @@ export function createShoppingView(scene,map,heightAt) {
         const cc=[bb[0],high,bb[2]],dd=[aa[0],high,aa[2]];
         if(area>0)quad(batch,aa,dd,cc,bb,tint);else quad(batch,aa,bb,cc,dd,tint);
       }
-      panel(solid,Math.min(y(...a),y(...b))-.2,top,0,0xd5c9af);
+      // 1930s Art Deco character from the mapped footprint only: pastel render
+      // bays, horizontal banding, stepped parapet, vertical blade signs and a
+      // per-bay awning rhythm. Original interpretation, not a copied facade.
+      const pastels=[0xe3d9bf,0xd9c9a3,0xc9cda9],renderTint=pastels[i%3];
+      panel(solid,Math.min(y(...a),y(...b))-.2,top,0,renderTint);
       panel(glass,base+.55,base+2.85,.035,0x49676c);
       panel(glass,base+4.8,base+7.65,.035,0x69868a);
-      panel(solid,base+3.45,base+4.65,.055,0xe1d4b8);
-      panel(solid,top-.6,top,.055,0xe1d4b8);
+      // Horizontal render bands between levels, slightly darker than the wall.
+      panel(solid,base+2.92,base+3.06,.05,0xbfb494);
+      panel(solid,base+4.62,base+4.74,.05,0xbfb494);
+      panel(solid,base+7.66,base+7.78,.05,0xbfb494);
+      panel(solid,top-.6,top,.055,0xd9cba9);
+      // Stepped parapet outline on long fronts: bay bands rise in alternating
+      // steps toward the roofline, drawn on the wall so surveyed height stays
+      // the silhouette (source height acceptance, not a fake tower).
+      if(length>10) {
+        const steps=Math.max(2,Math.min(4,Math.floor(length/9)));
+        for(let s=0;s<steps;s++) {
+          const u0=s/steps,u1=(s+1)/steps,h=s%2?0.35:0.72;
+          panel(solid,top-h,top,.055,s%2?0xcfc4a3:0xbfb494);
+          const at=(t,out,dy)=>[a[0]+(b[0]-a[0])*t+nx*out,top-dy,a[1]+(b[1]-a[1])*t+nz*out];
+          const cap=[at(u0,.062,0),at(u1,.062,0),at(u1,.062,.1),at(u0,.062,.1)];
+          if(area>0)quad(solid,...cap,0xd9cba9);else quad(solid,...cap.reverse(),0xd9cba9);
+        }
+      }
+      // Vertical blade signboards rise from the awning line on street fronts.
+      if(length>12) {
+        const boards=Math.min(4,Math.max(2,Math.floor(length/14)));
+        for(let s=0;s<boards;s++) {
+          const u=(s+1)/(boards+1),half=Math.min(length*.05,.9);
+          const at=(t,out,h)=>[a[0]+(b[0]-a[0])*t+nx*out,base+h,a[1]+(b[1]-a[1])*t+nz*out];
+          const high=Math.max(5.9,building.height-1.6);
+          const blade=[[at(u-half,.085,5.05),at(u+half,.085,5.05),at(u+half,.085,high),at(u-half,.085,high)]];
+          if(area>0)blade.forEach(q=>quad(solid,...q,0x4d4a44));else blade.forEach(q=>quad(solid,...q.reverse(),0x4d4a44));
+          const pale=[[at(u-half*.75,.095,5.25),at(u+half*.75,.095,5.25),at(u+half*.75,.095,high-.25),at(u-half*.75,.095,high-.25)]];
+          if(area>0)pale.forEach(q=>quad(solid,...q,0xe6e2d2));else pale.forEach(q=>quad(solid,...q.reverse(),0xe6e2d2));
+        }
+      }
       // The strata of the Terrace wrap around the retained curved corner:
       // pale coping, recessed shadow reveals and separate upper window lights.
       panel(solid,base+4.55,base+4.66,.065,0xb6ac99);
@@ -151,10 +184,10 @@ export function createShoppingView(scene,map,heightAt) {
       panel(glass,base+6.95,base+7.61,.048,0x8daba9);
       panel(solid,base+6.9,base+6.96,.07,0x536362);
       panel(solid,base+.36,base+.53,.06,0x9b9485);
-      // Broad dark canopy follows the ACT edge continuously, including the curved corner.
+      // Per-bay awning strip follows the ACT edge continuously, including the curved corner.
       const canopy=[a,b].map(p=>[p[0]+nx*1.55,base+3.18,p[1]+nz*1.55]);
-      quad(solid,[a[0],base+3.18,a[1]],canopy[0],canopy[1],[b[0],base+3.18,b[1]],0x343d3e);
-      panel(solid,base+3.02,base+3.18,1.55,0x343d3e);
+      quad(solid,[a[0],base+3.18,a[1]],canopy[0],canopy[1],[b[0],base+3.18,b[1]],0x4a5350);
+      panel(solid,base+3.02,base+3.18,1.55,0x4a5350);
       panel(solid,base+3.145,base+3.18,1.56,0x96988e);
       panel(solid,base+2.99,base+3.025,1.54,0x77796d);
       const n=Math.ceil(length/.5);

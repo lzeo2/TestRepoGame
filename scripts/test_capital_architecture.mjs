@@ -59,7 +59,19 @@ const source = await readFile(new URL('../Games/Capital Drive/world-view.js', im
 const districtsURL = moduleURL(await readFile(new URL('../Games/Capital Drive/districts.js', import.meta.url), 'utf8'));
 const characterURL = moduleURL(await readFile(new URL('../Games/Capital Drive/suburb-character.js', import.meta.url), 'utf8'));
 const roadsURL = moduleURL(await readFile(new URL('../Games/Capital Drive/road-network.js', import.meta.url), 'utf8'));
-const loadWorld = async text => import(moduleURL(text.replace('../../assets/car-arcade/vendor/three.module.js', threeURL).replace('./covered-passage.js', moduleURL(await readFile(new URL('../Games/Capital Drive/covered-passage.js', import.meta.url), 'utf8'))).replace('./road-network.js', roadsURL).replace('./districts.js', districtsURL).replace('./suburb-character.js', characterURL).replace('./exterior-materials.js', moduleURL(await readFile(new URL('../Games/Capital Drive/exterior-materials.js', import.meta.url), 'utf8'))).replace('./foliage-placement.js', new URL('../Games/Capital Drive/foliage-placement.js', import.meta.url).href).replace('./water-contact.js', new URL('../Games/Capital Drive/water-contact.js', import.meta.url).href).replace('./terrain.js', moduleURL(await readFile(new URL('../Games/Capital Drive/terrain.js', import.meta.url), 'utf8')))));
+const loadWorld = async text => import(moduleURL(text
+  .replace('../../assets/car-arcade/vendor/three.module.js', threeURL)
+  .replace('./covered-passage.js', moduleURL(await readFile(new URL('../Games/Capital Drive/covered-passage.js', import.meta.url), 'utf8')))
+  .replace('./road-network.js', roadsURL)
+  .replace('./districts.js', districtsURL)
+  .replace('./suburb-character.js', characterURL)
+  .replace('./national-architecture.js', moduleURL((await readFile(new URL('../Games/Capital Drive/national-architecture.js', import.meta.url), 'utf8')).replace('../../assets/car-arcade/vendor/three.module.js', threeURL)))
+  .replace('./regional-architecture.js', moduleURL(await readFile(new URL('../Games/Capital Drive/regional-architecture.js', import.meta.url), 'utf8')))
+  .replace('./disused-bridge.js', new URL('../Games/Capital Drive/disused-bridge.js', import.meta.url).href)
+  .replace('./exterior-materials.js', moduleURL(await readFile(new URL('../Games/Capital Drive/exterior-materials.js', import.meta.url), 'utf8')))
+  .replace('./foliage-placement.js', new URL('../Games/Capital Drive/foliage-placement.js', import.meta.url).href)
+  .replace('./water-contact.js', new URL('../Games/Capital Drive/water-contact.js', import.meta.url).href)
+  .replace('./terrain.js', moduleURL(await readFile(new URL('../Games/Capital Drive/terrain.js', import.meta.url), 'utf8')))));
 const { createWorldView } = await loadWorld(source);
 globalThis.document = { createElement: () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, fillRect() {}, strokeRect() {}, fillText() {} }) }) };
 const houseAt = (id, suburb) => ({ id, type: 'house', suburb, height: 4, points: [[20, 20], [60, 20], [60, 44], [20, 44]] });

@@ -7,6 +7,7 @@
 // Fence height and signage art are original procedural artwork; anchors and
 // provenance live in schools.js.
 import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
+import { STREET_PALETTE } from './street-palette.js';
 
 export const SCHOOLS_VIEW_LIMITS = Object.freeze({
   maxDrawCalls: 4, range: 900, refreshTile: 120,
@@ -15,9 +16,9 @@ export const SCHOOLS_VIEW_LIMITS = Object.freeze({
 });
 
 const PALETTES = Object.freeze({
-  'warm-brick': Object.freeze({ hall: 0xa9604a, wing: 0x9b5a45, sign: 0xf3ece0 }),
-  'grey-stone': Object.freeze({ hall: 0x8f8d86, wing: 0x7d7b74, sign: 0xf3ece0 }),
-  'cream-weatherboard': Object.freeze({ hall: 0xe8e0c9, wing: 0xd9cfae, sign: 0xf3ece0 }),
+  'warm-brick': Object.freeze({ hall: 0xa9604a, wing: 0x9b5a45, sign: STREET_PALETTE.signage }),
+  'grey-stone': Object.freeze({ hall: 0x8f8d86, wing: 0x7d7b74, sign: STREET_PALETTE.signage }),
+  'cream-weatherboard': Object.freeze({ hall: 0xe8e0c9, wing: 0xd9cfae, sign: STREET_PALETTE.signage }),
 });
 
 export function createSchoolsView(scene, schools = [], heightAt = () => 0) {

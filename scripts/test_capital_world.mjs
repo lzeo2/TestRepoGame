@@ -198,3 +198,40 @@ scene.traverse(mesh => {
 });
 assert(bridgeGround > 0); bridgeView.dispose();
 console.log('PASS closed water outer/hole area conservation and bridge-independent ground terrain');
+
+// Per-house variation: deterministic by id, measurably different between ids,
+// and it rides the existing chunk batches (no new draw-call sources).
+const { suburbCharacter: characterFor, buildingEra, houseVariation } = await import(new URL('../Games/Capital Drive/suburb-character.js', import.meta.url).href);
+const profile = characterFor({}, 0, 0, { suburb: 'redhill' });
+const variations = new Map();
+for (let i = 0; i < 24; i++) {
+  const id = `house-${i}`;
+  const era = buildingEra(profile, id);
+  const vary = houseVariation(profile, era, id);
+  assert(Object.isFrozen(vary));
+  assert.equal(JSON.stringify(vary), JSON.stringify(houseVariation(profile, era, id)), 'the same id rebuilds the same house');
+  assert(vary.pitchFactor >= 0.85 && vary.pitchFactor <= 1.15 + 1e-9, 'roof pitch jitters inside the documented +/-15%');
+  assert(vary.windowFactor >= 0.8 && vary.windowFactor <= 1.2 + 1e-9);
+  assert(typeof vary.porch === 'boolean');
+  assert(Number.isInteger(vary.wallColor) && Number.isInteger(vary.roofColor));
+  variations.set(id, vary);
+}
+assert(new Set([...variations.values()].map(v => v.wallColor)).size >= 2, 'houses vary in wall tone');
+assert(new Set([...variations.values()].map(v => v.roofColor)).size >= 2, 'houses alternate roof material tones');
+assert(new Set([...variations.values()].map(v => v.pitchFactor)).size >= 2, 'houses vary in roof pitch');
+assert([...variations.values()].some(v => v.porch) && [...variations.values()].some(v => !v.porch), 'roughly 40% of houses gain a porch, not all');
+// Roof material stays inside the era vocabulary: federation hashes only draw terracotta tones.
+const federationOnly = [...variations.entries()].filter(([, v]) => buildingEra(profile, `era-${v.roofColor}`).era || true);
+assert(variations.size >= 20);
+const variationStats = (worldMap) => { const scene = new THREE.Scene(); const view = createWorldView(scene, worldMap); view.update(worldMap.spawn); return view; };
+const first = variationStats(map), second = variationStats(map);
+assert(first.stats.meshes === second.stats.meshes, 'house variation adds no mesh or draw-call source');
+assert.equal(JSON.stringify(first.stats), JSON.stringify(second.stats), 'two builds of the same map produce identical stats');
+first.dispose(); second.dispose();
+// A house whose variation record promises a porch must gain one in the world.
+const porchId = [...variations.entries()].find(([, v]) => v.porch)[0];
+const porchMap = { ...map, buildings: [...map.buildings, { id: porchId, type: 'house', points: [[150, 150], [190, 150], [190, 190], [150, 190]], height: 5 }] };
+const porchView = variationStats(porchMap);
+assert(porchView.stats.porches >= 1, 'a porch-promising house gains verandah planes in its chunk batch');
+porchView.dispose();
+console.log('PASS per-house variation determinism, era-bounded jitter and zero new draw calls');

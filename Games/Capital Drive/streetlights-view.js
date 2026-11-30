@@ -1,5 +1,6 @@
 import * as THREE from '../../assets/car-arcade/vendor/three.module.js';
 import {indexStreetlights, STREETLIGHT_CAP} from './streetlights.js';
+import { STREET_PALETTE } from './street-palette.js';
 
 export const STREETLIGHT_VIEW_LIMITS = Object.freeze({
   maxDrawCalls:2, maxPoleInstances:880, maxGlowInstances:440, poleHeight:5.6, range:520, refreshTile:55,
@@ -60,9 +61,12 @@ export function createStreetlightsView(scene, lamps = [], heightAt = () => 0) {
       pose.position.set(x,y,z);pose.rotation.set(pitch,-lamp.yaw,0,'YXZ');
       pose.scale.set(w,height,depth);pose.updateMatrix();return [pose.matrix.clone(),shade];
     }
-    const mast=lamp.column==='timber'?0x625448:lamp.column==='concrete'?0x99998e:lamp.column==='heritage'?0x435349:0x677078;
+    const mast=lamp.column==='timber'?0x625448:lamp.column==='concrete'?0x99998e:lamp.column==='heritage'?0x435349:STREET_PALETTE.steel;
     const diameter=lamp.column==='concrete'||lamp.column==='timber'?.22:h>8?.18:.13;
-    const tint=lamp.tint==='led'?0xfff1da:lamp.tint==='sodium'?0xffb05a:0xffdfa9;
+    // Night glow reads as one climate: lamp warmth pulled toward the worn street
+    // palette so no district's lighting reads like a different game.
+    const lampTint=lamp.tint==='led'?0xfff1da:lamp.tint==='sodium'?0xffb05a:0xffdfa9;
+    const tint=new THREE.Color(STREET_PALETTE.paint).lerp(new THREE.Color(lampTint),.82).getHex();
     const length=h>8?.9:.61;
     const parts=[
       part(lamp.x,y+h/2,lamp.z,0,diameter,h,diameter,mast),

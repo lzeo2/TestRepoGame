@@ -7,6 +7,7 @@ import { applyRoadProfiles, roadProfile } from '../Games/Capital Drive/road-netw
 import { createTerrainSampler } from '../Games/Capital Drive/terrain.js';
 import { collectZebraCrossings, ZEBRA_LIMITS } from '../Games/Capital Drive/zebra-crossings.js';
 import { createZebraCrossingsView, ZEBRA_VIEW_LIMITS } from '../Games/Capital Drive/zebra-crossings-view.js';
+import { STREET_PALETTE } from '../Games/Capital Drive/street-palette.js';
 
 const json = async key => JSON.parse(await readFile(new URL(`../Games/Capital Drive/data/${key}.json`, import.meta.url), 'utf8'));
 const [south, north, profiles, airport, terrain, signals] = await Promise.all(
@@ -102,6 +103,9 @@ assert(Math.abs(scale.z - ZEBRA_LIMITS.stripeWidth) < 1e-6);
 const color = new THREE.Color();
 mesh.getColorAt(0, color);
 assert(color.r >= .55 && color.r < .9 && color.g >= .55 && color.b >= .5, 'worn white paint, never brighter than source');
+// The stripe base is the shared desaturated street tone, never billboard white.
+assert.equal(mesh.material.color.getHex(), STREET_PALETTE.paint, 'stripe material pulls the worn street palette');
+assert(STREET_PALETTE.paint !== 0xffffff && new THREE.Color(STREET_PALETTE.paint).getHexString() === 'd8d8d2');
 
 const dense = createZebraCrossingsView(new THREE.Scene(), crossings, heightAt);
 dense.update({ x: 0, z: 0 });

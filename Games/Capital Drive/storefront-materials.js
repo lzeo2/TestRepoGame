@@ -61,7 +61,7 @@ export function frontageProfile(store) {
   else if(store.type==='retail')display='wares';
   let architecture={surround:0xc2bbae,fascia:display==='produce'?0x4c6357:0x675954,soffit:0xb8a38c,edge:0x424d4c};
   if(store.district==='Kingston')architecture={surround:0xc1ab8e,fascia:0x495852,soffit:0xd1c7b6,edge:0x514b42};
-  if(store.district==='Manuka')architecture={surround:0xd2c5ae,fascia:display==='books'?0x494e47:display==='produce'?0x755248:0x6f554b,soffit:0xd4c7aa,edge:0x403d38};
+  if(store.district==='Manuka')architecture={surround:0xdcd2b6,fascia:display==='books'?0x494e47:0x4c5a52,soffit:0xd4c7aa,edge:0x403d38};
   if(store.district==='Dickson')architecture={surround:0xbbab98,fascia:0x4f6463,soffit:0xa58f73,edge:0x4b524e};
   const form=FORMS_BY_TENANT[store.name] || 'shop';
   return {display,form,layout:FORMS[form],...architecture,...SPECIAL_FRONTS[store.name]};

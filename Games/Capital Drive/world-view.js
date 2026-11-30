@@ -7,7 +7,7 @@ import { placeFoliage } from './foliage-placement.js';
 import { prepareWaterRing } from './water-contact.js';
 import { roadProfile, roadMarkingOffsets, isLakeBridgeRoad, bridgeDeckEdges, BRIDGE_DECK_BOTTOM, BRIDGE_DECK_TOP } from './road-network.js';
 import { retailDistrict, facesRetailStreet } from './districts.js';
-import { suburbCharacter, buildingEra } from './suburb-character.js';
+import { suburbCharacter, buildingEra, houseVariation } from './suburb-character.js';
 import { disusedBridgeScenery } from './disused-bridge.js';
 import { ROAD_TEXTURE_SIZE, SURFACE_TEXTURE_SIZE, ATLAS_INSET, ATLAS_SPAN, createRoadPixels, createSurfacePixels } from './exterior-materials.js';
 
@@ -94,7 +94,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
   const temporaryGeometry = [];
   const textures = [];
   const materials = [];
-  const counters = { lowGraphics, bufferBytes: 0, buildings: 0, trees: 0, treesNearSpawn: 0, shrubs: 0, foliageTriangles: 0, windows: 0, roofFacets: 0, texturedBuildings: 0, balconies: 0, chimneys: 0, signs: 0, roadSegments: 0, triangles: 0, chunks: 0, meshes: 0 };
+  const counters = { lowGraphics, bufferBytes: 0, buildings: 0, trees: 0, treesNearSpawn: 0, shrubs: 0, foliageTriangles: 0, windows: 0, roofFacets: 0, texturedBuildings: 0, balconies: 0, chimneys: 0, porches: 0, signs: 0, roadSegments: 0, triangles: 0, chunks: 0, meshes: 0 };
   const color = new THREE.Color();
   const matrix = new THREE.Matrix4();
   const normalMatrix = new THREE.Matrix3();
@@ -916,17 +916,21 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     const character = suburbCharacter(map, x, z, building);
     // Era record per building: documented district mix, deterministic by id.
     const era = residential && !isSchool ? buildingEra(character, building.id ?? index) : null;
+    // Per-house jitter inside the era rules: same id rebuilds the same house.
+    const vary = era ? houseVariation(character, era, building.id ?? index) : null;
     const eaveDepth = era ? era.eaves : 0.28;
     const apartment = /apartments/.test(building.type || '');
-    const walls = isSchool ? 0xe0d2b4 : lowShop ? 0xd6c9ae : building.color || (residential ? character.walls[index % character.walls.length] : 0xc4bca9);
-    const roofColor = isSchool ? 0x9f5943 : residential ? character.roofs[index % character.roofs.length] : 0x777d79;
+    const walls = isSchool ? 0xe0d2b4 : lowShop ? 0xd6c9ae : building.color || (residential ? vary ? vary.wallColor : character.walls[index % character.walls.length] : 0xc4bca9);
+    const roofColor = isSchool ? 0x9f5943 : residential ? vary ? vary.roofColor : character.roofs[index % character.roofs.length] : 0x777d79;
     const wallKind = isSchool || index % 3 === 0 || !residential ? 1 : 0;
     const pitched = !utility && (isSchool || residential && height < 10) && building.roof !== 'flat' && (!era || era.roofPitch > 0);
     const batch = batchAt(x, z);
     const floors = Math.min(8, Math.max(1, Math.floor((height + 0.2) / 3.1)));
     const windowColumns = points.map((a, i) => {
       const b = points[(i + 1) % points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return utility || length < 3 ? 0 : Math.min(simpleFacade ? 3 : residential ? 7 : 16, Math.floor(length / (isSchool ? 3 : residential ? 3.8 : 3.2)));
+      const columns = utility || length < 3 ? 0 : Math.min(simpleFacade ? 3 : residential ? 7 : 16, Math.floor(length / (isSchool ? 3 : residential ? 3.8 : 3.2)));
+      // Window count varies per house inside the era, never below one bay.
+      return utility || columns === 0 ? columns : Math.max(1, Math.round(columns * (vary ? vary.windowFactor : 1)));
     });
     const eligibleSides = windowColumns.filter(Boolean).length;
     const columnBudget = Math.max(eligibleSides, Math.floor((residential ? 40 : 120) / floors));
@@ -1016,6 +1020,23 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
         primitive(box, (a[0] + b[0]) / 2 + nx * 0.45, base + 3, (a[1] + b[1]) / 2 + nz * 0.45, 1.85, 0.18, length,
           0x414743, Math.atan2(ex, ez));
       }
+      // Entry verandah on ~40% of houses: one skillion roof plane, a fascia
+      // band and two posts into the shared chunk batch, so per-house variation
+      // costs no extra draw call. The longest side reads as the front.
+      if (vary?.porch && residential && !simpleFacade && length > 6 && !points.some((p, j) => {
+        const q = points[(j + 1) % points.length];
+        return Math.hypot(q[0] - p[0], q[1] - p[1]) > length;
+      }) ) {
+        const mid = length / 2, span = Math.min(3.4, mid - 1), py = base + 2.45;
+        faceQuad([[a[0] + ex * (mid - span), py, a[1] + ez * (mid - span)], [a[0] + ex * (mid + span), py, a[1] + ez * (mid + span)],
+          [a[0] + ex * (mid + span) + nx * 1.7, py - 0.28, a[1] + ez * (mid + span) + nz * 1.7], [a[0] + ex * (mid - span) + nx * 1.7, py - 0.28, a[1] + ez * (mid - span) + nz * 1.7]], vary.roofColor);
+        faceQuad([[a[0] + ex * (mid - span) + nx * 1.7, py - 0.3, a[1] + ez * (mid - span) + nz * 1.7], [a[0] + ex * (mid + span) + nx * 1.7, py - 0.3, a[1] + ez * (mid + span) + nz * 1.7],
+          [a[0] + ex * (mid + span) + nx * 1.7, py, a[1] + ez * (mid + span) + nz * 1.7], [a[0] + ex * (mid - span) + nx * 1.7, py, a[1] + ez * (mid - span) + nz * 1.7]], 0x807c6d);
+        for (const u of [mid - span + 0.15, mid + span - 0.15]) {
+          primitive(box, a[0] + ex * u + nx * 1.55, (footing + py) / 2, a[1] + ez * u + nz * 1.55, 0.14, py - footing, 0.14, 0x9c9687);
+        }
+        counters.porches++;
+      }
     }
     if (building === schoolMain) {
       let front = null;
@@ -1063,7 +1084,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       if (!pitched) return base + height;
       let distance = Infinity;
       for (let i = 0; i < points.length; i++) distance = Math.min(distance, segmentDistance(p[0], p[1], points[i], points[(i + 1) % points.length]));
-      return base + height + Math.min(isSchool ? 2.2 : 1.9, distance * (isSchool ? 0.48 : era ? 0.42 * era.roofPitch : 0.42));
+      return base + height + Math.min(isSchool ? 2.2 : 1.9, distance * (isSchool ? 0.48 : era ? 0.42 * era.roofPitch * vary.pitchFactor : 0.42));
     };
     function roofTriangle(a, b, c, depth) {
       if (depth) {

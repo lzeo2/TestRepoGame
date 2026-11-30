@@ -48,6 +48,39 @@ export function buildingEra(profile, seed) {
   return ERAS[mix[0][0]];
 }
 
+// Per-house variation INSIDE each era's documented rules: same FNV-1a hash
+// family as buildingEra, so streaming replays rebuild the same house. The
+// era identity stays primary; these are jitters, never a new vocabulary.
+const ROOF_MATERIALS = Object.freeze({
+  // Federation-era roofs read as terracotta tile; postwar veneers alternate
+  // concrete tile and corrugated metal; weatherboard cottages are corrugated;
+  // Melbourne Regional pairs long low concrete tile. All desaturated ACT tones.
+  'tile-federation': Object.freeze([0x8f5a45, 0x9a664c]),
+  'postwar-veneer': Object.freeze([0x6e6d67, 0x737975]),
+  'weatherboard': Object.freeze([0x737975, 0x7a7f7b]),
+  'melbourne-regional': Object.freeze([0x6b6a66, 0x75726b]),
+  'international-modernist': Object.freeze([0x6e6d67]),
+});
+export function houseVariation(profile, era, seed) {
+  let h = 2166136261;
+  for (const c of String(seed ?? profile.id)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+  const roll = n => { const r = (h >>> 0) % n; h = Math.imul(h, 16777619); return r; };
+  const materials = ROOF_MATERIALS[era.era] || profile.roofs;
+  // Wall hue jitter stays within the suburb profile palette: pick a profile
+  // wall tone, then nudge brightness by at most 6% either way.
+  const base = profile.walls[roll(profile.walls.length)];
+  const brightness = 0.94 + roll(13) / 100;
+  const jitter = hex => [16, 8, 0].map(shift => Math.round(Math.min(255, ((hex >> shift) & 255) * brightness)));
+  const [wr, wg, wb] = jitter(base);
+  return Object.freeze({
+    wallColor: (wr << 16) | (wg << 8) | wb,
+    roofColor: materials[roll(materials.length)],
+    pitchFactor: 0.85 + roll(31) / 100, // documented +/-15% roof pitch
+    porch: roll(10) < 4, // ~40% of houses gain an entry verandah
+    windowFactor: 0.8 + roll(41) / 100, // window column count +/-20%
+  });
+}
+
 export function suburbCharacter(map, x, z, building) {
   const district = String(building?.suburb || '').toLowerCase().replace(/\s/g, '');
   if (PROFILES[district]) return PROFILES[district];
