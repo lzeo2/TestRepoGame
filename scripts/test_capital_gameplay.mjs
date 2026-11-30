@@ -64,8 +64,9 @@ assert(game.state.police.every(p => !p.seesPlayer)); assert.equal(game.state.pur
 assert(game.state.police.length <= 4);
 const heat = game.state.heat; tick(1); assert(game.state.heat < heat);
 game.reportOffence('theft', 1, { witnessed: true }); assert(game.state.heat > heat - 1);
-// A lost-sight fixture cannot retain pursuit indefinitely.
-game.state.police.forEach(p => { p.health = 0; }); tick(75); assert.equal(game.state.wanted, 0); assert.equal(game.state.police.length, 0);
+// A lost-sight fixture cannot retain pursuit indefinitely. Search persistence
+// is 112 + wanted*36 seconds (raised from 28 + wanted*9), so wanted 5 cools in 292s.
+game.state.police.forEach(p => { p.health = 0; }); tick(300); assert.equal(game.state.wanted, 0); assert.equal(game.state.police.length, 0);
 // Nearby adult retaliation changes health once per cooldown, never through the wall.
 events.push({ type: 'retaliation', kind: 'melee', x: 11, z: 0, damage: 5 });
 game.step(1 / 60); assert.equal(game.state.health, 95);

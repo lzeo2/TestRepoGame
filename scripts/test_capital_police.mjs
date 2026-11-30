@@ -81,7 +81,7 @@ const search=createPolice(wallSim);search.report({x:0,z:0});search.step(0.05,hid
 assert.equal(hidden.police[0].seesPlayer,false);assert.equal(hidden.pursuit,'search');
 for(let i=0;i<10;i++)search.step(0.05,hidden,{x:0,z:0,speed:0});assert.equal(hidden.wanted,0);
 const shorterSearch=createPolice(wallSim,{getSearchDuration:wanted=>wanted===2?32:26});
-assert.equal(shorterSearch.searchDuration(4),64,'serious escalation keeps the ordinary search timer');
+assert.equal(shorterSearch.searchDuration(4),256,'serious escalation keeps the ordinary search timer');
 const shorterState={police:[],wanted:2,mode:'foot',heat:46};
 shorterSearch.report({x:0,z:0});
 for(let i=0;i<639;i++)shorterSearch.step(.05,shorterState,{x:0,z:0,speed:0});

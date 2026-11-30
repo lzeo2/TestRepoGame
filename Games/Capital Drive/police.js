@@ -7,7 +7,10 @@ const angle = a => Math.atan2(Math.sin(a),Math.cos(a));
 const DRONE_SCAN_INTERVAL = .2, DRONE_RANGE = 48, DRONE_SCAN_LIMIT = 6;
 const PATROL_DISTANCE = 180, PATROL_REFRESH = .75, PATROL_CAP = 2;
 const DOWNED_GRACE_SECONDS = 6;
-const standardSearchDuration = wanted => 28 + wanted * 9;
+// Operator-requested longer chases (2026-10-24): sight-lost searches used to
+// abandon after 28 + wanted*9 seconds. Persistence is now 4x: 112 + wanted*36.
+// Only persistence changed; damage, accuracy, spawn rates and wanted decay untouched.
+const standardSearchDuration = wanted => 112 + wanted * 36;
 export function createPolice(simulation, options = {}) {
   const planner = createRoutePlanner(simulation.graph);
   const support=createPoliceSupport(simulation,options);

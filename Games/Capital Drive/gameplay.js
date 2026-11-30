@@ -704,7 +704,8 @@ export function createGameplay(map, simulation, options = {}) {
     const { wanted = 0, offencePressure = 0, heat = 0, pursuit = 'clear', equipped: savedEquipped, ...body } = checkpoint;
     if (!Number.isInteger(wanted) || wanted < 0 || wanted > 5 ||
       !Number.isInteger(offencePressure) || offencePressure < 0 || offencePressure > 25 ||
-      !Number.isFinite(heat) || heat < 0 || heat > 73 ||
+      // 292 is the raised max search duration (112 + wanted*36; was 28 + wanted*9 = 73).
+      !Number.isFinite(heat) || heat < 0 || heat > 292 ||
       !['clear', 'search', 'pursuit'].includes(pursuit) ||
       (savedEquipped !== undefined && (!Array.isArray(savedEquipped) || savedEquipped.length > WEAPONS.length ||
         savedEquipped.some(id => !weaponById(id)) || new Set(savedEquipped).size !== savedEquipped.length))) {
