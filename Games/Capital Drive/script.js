@@ -982,6 +982,8 @@ function toggleJetpack(){
     notify(jetpack.chargeFraction<.15?'The jetpack needs time on the ground to refill.':'Start the jetpack on clear ground outside between jobs.');return;
   }
   clearInput();
+  // A lift-off is a spectacle: nearby pedestrians with line of sight stop and point.
+  if(jetpack.active&&!jetpack.landing)witnesses.alert({...focus(),radius:34,kind:'spectacle',offenderId:'player'});
   notify(jetpack.landing?'Jetpack landing.':'Jetpack ready · Space rises · Shift descends · U lands');
 }
 function cockpitAvailable(){
@@ -4033,7 +4035,7 @@ function animate(time) {
       simulation.step(1 / 60, tracking||walking||gameplay.state.recovery||gameplay.state.vehicleHealth<=0 ? { brake: true } : input(), focus());
       campaignScenes.syncCarPose(simulation.player,playerCarKey);
       if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)streetEvents?.step(1/60);
-      if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)pedChatter?.step(1/60,pedestrianFocus);
+      if(!paused()&&!interiors.active&&!aircraft?.active&&!campaign.state.active?.cutscene)pedChatter?.step(1/60,pedestrianFocus,{visible,aimYaw:footCameraYaw});
       updateAircraft(1/60);
       if(watercraft?.isActive&&!tracking&&!gameplay.state.recovery){
         const drive=input();

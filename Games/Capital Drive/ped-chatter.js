@@ -79,14 +79,26 @@ export function createPedChatter({ seed = 1, notify, people = () => [], hour = (
   let activeLine = null;
   let count = 0;
 
-  function step(dt, player) {
+  function step(dt, player, context = {}) {
     if (disposed) return;
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.25);
     cooldown = Math.max(0, cooldown - dt);
     if (cooldown > 0) return;
+    // Only people the player can actually see may speak: line of sight through the
+    // world tracer plus a 100-degree forward cone, so streets behind or around corners
+    // stay silent instead of narrating an empty screen.
+    const canSee = typeof context.visible === 'function' ? (a, b) => context.visible(a, b) : null;
+    const yaw = Number.isFinite(context.aimYaw) ? context.aimYaw : null;
+    const facing = p => {
+      if (yaw === null) return true;
+      const dx = p.x - player.x, dz = p.z - player.z, distance = Math.hypot(dx, dz);
+      if (distance < 1e-6) return true;
+      const angle = Math.atan2(-dx, -dz), delta = Math.abs(Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw)));
+      return delta <= Math.PI * .55;
+    };
     const folks = people().filter(p => p && p.health > 0 && Number.isFinite(p.x) && Number.isFinite(p.z) &&
-      Math.hypot(p.x - player.x, p.z - player.z) <= 40);
+      Math.hypot(p.x - player.x, p.z - player.z) <= 40 && facing(p) && (!canSee || canSee(player, p)));
     if (folks.length === 0) return;
     if (rng() >= 0.5) return;
     let category = 'ambient';
