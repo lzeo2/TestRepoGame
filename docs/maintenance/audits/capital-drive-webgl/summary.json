@@ -1,0 +1,198 @@
+{
+  "url": "http://localhost:8123/Games/Capital%20Drive/index.html",
+  "chromium": "/usr/bin/chromium",
+  "launch": [
+    "--use-gl=swiftshader",
+    "--enable-unsafe-swiftshader",
+    "--no-sandbox"
+  ],
+  "viewport": "1024x600",
+  "free_bytes_before": 2869186560,
+  "free_bytes_after": 2868895744,
+  "scenarios": {
+    "normal": {
+      "shots": [
+        "normal-start-panel.png",
+        "normal-play.png"
+      ],
+      "messages": [
+        "warning: [.WebGL-0x3c02d26200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+        "warning: [.WebGL-0x3c02d26200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+        "info: [culdesacs] 108 major-class dead ends left as surveyed: Monaro Highway (motorway) at 2500,3769; Canberra Avenue (trunk) at 3353,2064; Monaro Highway (motorway) at 2456,3762; Fairbairn Avenue (secondar",
+        "warning: [.WebGL-0x3c02d26200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+        "warning: [.WebGL-0x3c02d26200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+      ],
+      "rendering": {
+        "frames": 1,
+        "calls": 150,
+        "triangles": 246809,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "full",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "ok",
+        "hardware": "software-only",
+        "degraded3d": false,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe ok \u00b7 software rasteriser"
+      },
+      "error": null,
+      "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe ok \u00b7 software rasteriser",
+      "loading": "Ready",
+      "rendering_after_play": {
+        "frames": 37,
+        "calls": 121,
+        "triangles": 231777,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "full",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "ok",
+        "hardware": "software-only",
+        "degraded3d": false,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe ok \u00b7 software rasteriser"
+      }
+    },
+    "no-webgl": {
+      "shots": [
+        "no-webgl-start-panel.png",
+        "no-webgl-play.png"
+      ],
+      "messages": [],
+      "rendering": {
+        "frames": 1,
+        "calls": 1,
+        "triangles": 0,
+        "occupantPoseCacheSize": 41,
+        "quality": "low",
+        "compatibility": true,
+        "mode": "2d",
+        "rendererName": "unknown",
+        "attempt": "none",
+        "probe": "none",
+        "hardware": "unknown",
+        "degraded3d": false,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: no 3D context (WebGL blocked by this machine). This browser blocked 3D, so the 2D map view is showing."
+      },
+      "error": null,
+      "note": "Graphics: no 3D context (WebGL blocked by this machine). This browser blocked 3D, so the 2D map view is showing.",
+      "loading": "Ready \u00b7 2D map view (3D graphics were blocked)",
+      "rendering_after_play": {
+        "frames": 60,
+        "calls": 1,
+        "triangles": 0,
+        "occupantPoseCacheSize": 41,
+        "quality": "low",
+        "compatibility": true,
+        "mode": "2d",
+        "rendererName": "unknown",
+        "attempt": "none",
+        "probe": "none",
+        "hardware": "unknown",
+        "degraded3d": false,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: no 3D context (WebGL blocked by this machine). This browser blocked 3D, so the 2D map view is showing."
+      }
+    },
+    "dead-framebuffer": {
+      "shots": [
+        "dead-framebuffer-play.png"
+      ],
+      "messages": [
+        "info: [culdesacs] 108 major-class dead ends left as surveyed: Monaro Highway (motorway) at 2500,3769; Canberra Avenue (trunk) at 3353,2064; Monaro Highway (motorway) at 2456,3762; Fairbairn Avenue (secondar"
+      ],
+      "rendering": {
+        "frames": 1,
+        "calls": 149,
+        "triangles": 246297,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "degraded",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "blank",
+        "hardware": "software-only",
+        "degraded3d": true,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe blank \u00b7 software rasteriser \u00b7 reduced-detail 3D, Performance profile"
+      },
+      "error": null,
+      "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe blank \u00b7 software rasteriser \u00b7 reduced-detail 3D, Performance profile",
+      "loading": "Ready \u00b7 reduced 3D graphics",
+      "rendering_after_play": {
+        "frames": 20,
+        "calls": 117,
+        "triangles": 230089,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "degraded",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "blank",
+        "hardware": "software-only",
+        "degraded3d": true,
+        "flatMaterials": false,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe blank \u00b7 software rasteriser \u00b7 reduced-detail 3D, Performance profile"
+      }
+    },
+    "unlit-shaders": {
+      "shots": [
+        "unlit-shaders-play.png"
+      ],
+      "messages": [
+        "info: [culdesacs] 108 major-class dead ends left as surveyed: Monaro Highway (motorway) at 2500,3769; Canberra Avenue (trunk) at 3353,2064; Monaro Highway (motorway) at 2456,3762; Fairbairn Avenue (secondar"
+      ],
+      "rendering": {
+        "frames": 1,
+        "calls": 153,
+        "triangles": 247209,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "degraded-flat",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "partial",
+        "hardware": "software-only",
+        "degraded3d": true,
+        "flatMaterials": true,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe partial \u00b7 software rasteriser \u00b7 flat colours, lit shaders skipped \u00b7 reduced-detail 3D, Performance profile"
+      },
+      "error": null,
+      "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe partial \u00b7 software rasteriser \u00b7 flat colours, lit shaders skipped \u00b7 reduced-detail 3D, Performance profile",
+      "loading": "Ready \u00b7 reduced 3D graphics",
+      "rendering_after_play": {
+        "frames": 23,
+        "calls": 120,
+        "triangles": 230941,
+        "occupantPoseCacheSize": 41,
+        "quality": "performance",
+        "compatibility": false,
+        "mode": "degraded-flat",
+        "rendererName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver)",
+        "attempt": "webgl2-low-power",
+        "probe": "partial",
+        "hardware": "software-only",
+        "degraded3d": true,
+        "flatMaterials": true,
+        "warnings": [],
+        "note": "Graphics: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 16.0.0) (0x0000C0DE)), SwiftShader driver) \u00b7 webgl2-low-power \u00b7 probe partial \u00b7 software rasteriser \u00b7 flat colours, lit shaders skipped \u00b7 reduced-detail 3D, Performance profile"
+      }
+    }
+  }
+}

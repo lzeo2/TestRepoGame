@@ -47,6 +47,8 @@ import {matchesMissionCode,matchesGodModeCode} from './dev-missions.js';
 import {createPoliceRooms} from './police-rooms.js';
 import {clipInteriorActors} from './interior-navigation.js';
 import {createRenderGate,createFramePacer,renderProfile,chooseRenderQuality} from './render-gate.js';
+import {resolveContext,classifyProbePixels,hardwareRasterization,PROBE_SIZE,WEBGL_ATTEMPTS,OFFSCREEN_ATTEMPTS} from './webgl-bootstrap.js';
+import {detectWebGPU} from './webgpu-bootstrap.js';
 import {createGraphicsDiagnostics} from './graphics-diagnostics.js';
 import {setupGameCache} from './cache-client.js';
 import {showGameStartupError} from './cache-launcher.js';
@@ -557,6 +559,13 @@ let reconOutcome={serial:0,missionId:null,targetId:null},evidenceOutcome={serial
 let discovered = new Set(), mapImage, mapScale, savedError = '', routeClock = 0, audio = null;
 let cameraReady = false, raf = 0, frameCount = 0;
 let compatibility = false;
+// Rendering health for the current session. Kept for the diagnostics snapshot so
+// a report from a school machine can say what the browser allowed.
+const graphicsHealth={mode:'pending',attempt:'none',renderer:'unknown',probe:'none',hardware:'unknown',webgpu:'not-checked',warnings:[],attempts:[],note:''};
+// Degraded 3D keeps the 3D world and drops the expensive extras. It is never a
+// substitute for the 2D compatibility renderer, which only runs without a context.
+let degraded3d = false, flatMaterials = false;
+const probeFrames={count:0,done:false};
 const parkedResources = [];
 let pedestrians, neighbourhood;
 let pedChatter, fixer;
@@ -4337,7 +4346,8 @@ function animate(time) {
   camera.lookAt(lookTarget);if(shake)camera.rotateZ(shake.roll);
   if(roadShake){camera.translateX(roadShake.x);camera.translateY(roadShake.y);}
   camera.updateMatrixWorld();renderCombatUI(); cameraReady = true;
-  renderer.render(interiors.active&&!compatibility?interiorScene:scene, camera);renderedFrames++;
+  renderer.render(interiors.active&&!compatibility?interiorScene:scene, camera);if(renderer._capitalOffscreenCanvas){renderer._capitalVisibleContext.drawImage(renderer._capitalOffscreenCanvas,0,0,renderer._capitalVisibleCanvas.width,renderer._capitalVisibleCanvas.height);}renderedFrames++;
+  watchFirstFrames();
   if (graphicsTest.active) graphicsTest.record(performance.now());
   if(fpsBadge){
     const measuring=started&&!paused();
@@ -4355,6 +4365,125 @@ function animate(time) {
   hudTime += renderDt;
   if (hudTime > .18) { renderBurglaryHUD();updateHud(); const missionLine=renderMissionGuide();if(!missionFailureTitle)streetUI.refresh(missionLine); hudTime = 0; }
 }
+// GL failures a managed Chromebook reports through the console instead of through
+// getContext. Captured (bounded, pass-through) so a user report can include them.
+const GL_WARNING_PATTERN=/GroupMarkerNotSet|SwiftShader|software renderer|INVALID_OPERATION|shader error|Program Info/i;
+function captureGlWarnings(){
+  if(captureGlWarnings.done)return;
+  captureGlWarnings.done=true;
+  for(const level of ['error','warn']){
+    const original=console[level];
+    if(typeof original!=='function')continue;
+    console[level]=function(...args){
+      if(graphicsHealth.warnings.length<6){
+        let text='';
+        try{text=args.map(value=>typeof value==='string'?value:String(value?.message??value)).join(' ');}catch{text='';}
+        if(GL_WARNING_PATTERN.test(text))graphicsHealth.warnings.push(text.slice(0,160));
+      }
+      return original.apply(this,args);
+    };
+  }
+}
+function showGraphicsNote(text){
+  const note=$('graphics-note');
+  if(!note)return;
+  note.textContent=text;
+  note.hidden=!text;
+}
+function describeGraphics(){
+  if(compatibility)return `Graphics: no 3D context (${graphicsHealth.warnings[0]||'WebGL blocked by this machine'}). ${graphicsHealth.webgpu==='detected-no-renderer'?'WebGPU detected, but no vendored renderer is available; ':''}${graphicsHealth.attempts.length} rendering attempts recorded. This browser blocked 3D, so the 2D map view is showing.`;
+  const detail=[graphicsHealth.renderer,graphicsHealth.attempt,`probe ${graphicsHealth.probe}`];
+  if(graphicsHealth.hardware==='software-only')detail.push('software rasteriser');
+  if(flatMaterials)detail.push('flat colours, lit shaders skipped');
+  if(degraded3d)detail.push('reduced-detail 3D, Performance profile');
+  if(graphicsHealth.webgpu&&graphicsHealth.webgpu!=='not-checked')detail.push(`WebGPU ${graphicsHealth.webgpu}`);
+  return degraded3d||flatMaterials||graphicsHealth.hardware==='software-only'?`Graphics: ${detail.join(' · ')}`:'';
+}
+async function probeWebGPUWhenNeeded(reason){
+  if(reason!=='blank'&&reason!=='error'&&reason!=='no-webgl')return;
+  try { graphicsHealth.webgpu=(await detectWebGPU()).status; }
+  catch(error) { graphicsHealth.webgpu='probe-error'; graphicsHealth.warnings.push(`WebGPU probe: ${String(error?.message||error).slice(0,120)}`); }
+}
+// Draw a known two-material scene into an offscreen target and read it back. A
+// context that only paints unlit geometry is the report that reached us: the
+// city's lit materials vanish and a few flat landmark meshes are left behind.
+function probeSceneHealth(){
+  if(!renderer)return {state:'error'};
+  const size=PROBE_SIZE, pixels=new Uint8Array(size*size*4);
+  const probeScene=new THREE.Scene();
+  probeScene.background=new THREE.Color(0x000000);
+  const probeCamera=new THREE.OrthographicCamera(-1,1,1,-1,.1,10);probeCamera.position.z=2;
+  const plane=new THREE.PlaneGeometry(1.2,1.2);
+  const basicMaterial=new THREE.MeshBasicMaterial({color:0xff0000,fog:false,toneMapped:false});
+  const litMaterial=new THREE.MeshLambertMaterial({color:0x00ff00,fog:false});
+  const basicMesh=new THREE.Mesh(plane,basicMaterial),litMesh=new THREE.Mesh(plane,litMaterial);
+  basicMesh.position.x=-.55;litMesh.position.x=.55;
+  const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(0,0,3);
+  probeScene.add(basicMesh,litMesh,light);
+  let target=null,state='error';
+  try{
+    target=new THREE.WebGLRenderTarget(size,size,{depthBuffer:true,stencilBuffer:false});
+    for(let frame=0;frame<3;frame++){renderer.setRenderTarget(target);renderer.render(probeScene,probeCamera);}
+    renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+    state=classifyProbePixels(pixels,size);
+  }catch(error){
+    graphicsHealth.warnings.push(`probe: ${String(error?.message||error).slice(0,120)}`);
+  }finally{
+    renderer.setRenderTarget(null);
+    target?.dispose();plane.dispose();basicMaterial.dispose();litMaterial.dispose();
+  }
+  return {state};
+}
+// Flat-colour rescue for a GPU that refuses the lighting programs. Atlas and grain
+// patches go with the generated shader; every material keeps its colour and shape.
+function flattenMaterials(root){
+  if(!root?.traverse)return;
+  const swapped=new Map();
+  const flat=material=>{
+    if(!material?.isMaterial)return material;
+    if(swapped.has(material))return swapped.get(material);
+    let replacement=material;
+    if(material.isMeshLambertMaterial||material.isMeshStandardMaterial||material.isMeshPhongMaterial){
+      replacement=new THREE.MeshBasicMaterial({
+        color:material.color?.clone()??0xffffff,vertexColors:material.vertexColors===true,
+        map:Object.hasOwn(material,'onBeforeCompile')?null:material.map??null,
+        transparent:material.transparent===true,opacity:material.opacity,alphaTest:material.alphaTest,
+        side:material.side,depthWrite:material.depthWrite!==false,depthTest:material.depthTest!==false,
+        fog:false,toneMapped:false,
+      });
+      replacement.name=material.name;
+      material.dispose();
+    }
+    swapped.set(material,replacement);
+    return replacement;
+  };
+  root.traverse(object=>{
+    if(!object.material)return;
+    object.material=Array.isArray(object.material)?object.material.map(flat):flat(object.material);
+  });
+}
+// First three frames of the live camera. A canvas holding nothing but its own
+// clear colour is the white-screen report; that is worth saying out loud and
+// worth dropping to the smallest profile, never worth guessing with pixels.
+function watchFirstFrames(){
+  if(probeFrames.done)return;
+  if(++probeFrames.count<3)return;
+  probeFrames.done=true;
+  if(compatibility||!renderer?.getContext||scene?.background?.isColor!==true)return;
+  const gl=renderer.getContext(),width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+  if(width<64||height<64)return;
+  const side=16,sample=new Uint8Array(side*side*4),corner=new Uint8Array(4);
+  try{
+    gl.readPixels((width-side)>>1,(height-side)>>1,side,side,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+    gl.readPixels(0,height-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,corner);
+  }catch{return;}
+  for(let i=0;i<sample.length;i+=4){
+    if(Math.abs(sample[i]-corner[0])>2||Math.abs(sample[i+1]-corner[1])>2||Math.abs(sample[i+2]-corner[2])>2)return;
+  }
+  graphicsHealth.probe='canvas-empty';
+  quality='performance';resize();
+  showGraphicsNote(`${describeGraphics()} The last frames held nothing but the sky, so the profile was lowered.`);
+}
 async function boot() {
   const responses = await loadGameData(GAME_DATA_FILES);
   if (responses.some(response=>!response.ok)) throw new Error('Local map or address data could not be loaded.');
@@ -4365,28 +4494,63 @@ async function boot() {
   const tower = map.landmarks.find(place => place.id === 'black-mountain-tower');
   scene = new THREE.Scene(); scene.background = new THREE.Color(0xa9c9d5); scene.fog = new THREE.Fog(0xa9c9d5, 230, 750);
   camera = new THREE.PerspectiveCamera(58, 1, .3, 4500);
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' }) || canvas.getContext('webgl', { antialias: false, powerPreference: 'low-power' });
-  compatibility = !context;
-  const foliageImage=compatibility?null:new THREE.TextureLoader()
-    .loadAsync(new URL('./assets/canopy-clusters.png',import.meta.url).href).catch(()=>null);
-  if (context) {
-    renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false, powerPreference: 'low-power' });
-    const debug=context.getExtension('WEBGL_debug_renderer_info');
+  captureGlWarnings();
+  const visibleCanvas=document.createElement('canvas');
+  const creationErrors=[];
+  visibleCanvas.addEventListener('webglcontextcreationerror',event=>{const detail=String(event.statusMessage||'no status message').slice(0,160);creationErrors.push(detail);graphicsHealth.warnings.push(`context creation: ${detail}`);});
+  let savedWinner=null;try{savedWinner=JSON.parse(localStorage.getItem('capital-drive-render-winner')||'null');}catch{}
+  const ordered=[...WEBGL_ATTEMPTS,...(typeof OffscreenCanvas==='function'?OFFSCREEN_ATTEMPTS:[])].sort((a,b)=>a.id===savedWinner?.id?-1:b.id===savedWinner?.id?1:0).slice(0,12);
+  const candidates=[];
+  // A software rasteriser can take seconds per attempt; cap the whole search so a
+  // hostile machine still reaches the 2D fallback instead of hanging on boot.
+  const attemptBudgetMs=8000, attemptStart=Date.now();
+  for(const attempt of ordered){
+    if(Date.now()-attemptStart>attemptBudgetMs){graphicsHealth.warnings.push('renderer attempt budget exhausted');break;}
+    // Fresh canvas per DOM attempt: a canvas that has already handed out a (possibly
+    // blank) WebGL context will refuse every later context kind, which would kill the
+    // rest of the matrix after one bad rung.
+    const canvas=attempt.offscreen?new OffscreenCanvas(256,256):document.createElement('canvas');
+    let resolved=resolveContext(canvas,[attempt]);
+    if(!resolved.context){graphicsHealth.attempts.push({api:attempt.api,attrs:attempt.attributes,ok:false,reason:resolved.failures[0]||'unavailable'});continue;}
+    try{
+      const candidate=new THREE.WebGLRenderer({canvas,context:resolved.context,antialias:attempt.attributes.antialias,powerPreference:attempt.attributes.powerPreference});
+      renderer=candidate;const probe=probeSceneHealth();
+      graphicsHealth.attempts.push({api:attempt.api,attrs:attempt.attributes,ok:probe.state==='ok',reason:probe.state==='ok'?'':`health-${probe.state}`});
+      if(probe.state!=='ok'){candidate.dispose();renderer=null;continue;}
+      candidates.push({attempt,canvas,renderer:candidate});break;
+    }catch(error){graphicsHealth.attempts.push({api:attempt.api,attrs:attempt.attributes,ok:false,reason:String(error?.message||error).slice(0,120)});renderer=null;}
+  }
+  const winner=candidates[0];
+  compatibility=!winner;
+  const canvas=winner?.attempt.offscreen?visibleCanvas:(winner?.canvas||visibleCanvas);
+  if(winner?.attempt.offscreen){renderer._capitalOffscreenCanvas=winner.canvas;renderer._capitalVisibleCanvas=visibleCanvas;renderer._capitalVisibleContext=visibleCanvas.getContext('2d');}
+  if(winner){
+    renderer=winner.renderer;const context=renderer.getContext();const debug=context.getExtension('WEBGL_debug_renderer_info');
     const rendererName=debug?context.getParameter(debug.UNMASKED_RENDERER_WEBGL):context.getParameter(context.RENDERER);
-    let savedQuality=null;
-    try{savedQuality=localStorage.getItem('capital-drive-rendering-v1');}catch{savedQuality=null;}
-    quality=chooseRenderQuality(savedQuality,rendererName);$('quality').value=quality;
-    renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  } else renderer = createCompatibilityRenderer(document.createElement('canvas'));
+    graphicsHealth.renderer=String(rendererName||'unknown');graphicsHealth.attempt=winner.attempt.id;graphicsHealth.probe='ok';graphicsHealth.hardware=hardwareRasterization(document.createElement('canvas'));
+    try{localStorage.setItem('capital-drive-render-winner',JSON.stringify({id:winner.attempt.id}));}catch{}
+    degraded3d=winner.attempt.id!==WEBGL_ATTEMPTS[0].id;flatMaterials=false;
+    let savedQuality=null;try{savedQuality=localStorage.getItem('capital-drive-rendering-v1');}catch{}
+    quality=degraded3d?'performance':chooseRenderQuality(savedQuality,rendererName);$('quality').value=quality;
+    renderer.setPixelRatio(1);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;showGraphicsNote(describeGraphics());
+  }else{
+    await probeWebGPUWhenNeeded('no-webgl');graphicsHealth.mode='2d';
+    try{localStorage.removeItem('capital-drive-render-winner');}catch{}
+    renderer=createCompatibilityRenderer(canvas);showGraphicsNote(describeGraphics());
+  }
+  const foliageImage=compatibility?null:new THREE.TextureLoader().loadAsync(new URL('./assets/canopy-clusters.png',import.meta.url).href).catch(()=>null);
+  renderer.domElement=canvas;
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', 'Drive with WASD or arrows. Drag to look around.');
   renderer.domElement.addEventListener('webglcontextlost', event => { event.preventDefault(); clearInput(); finishGraphicsTest(null, 'Reload to restore 3D graphics.'); notify('Graphics paused. Reload this page to restore the driving view.'); if (started) openDialog('pause-dialog'); });
   $('world').append(renderer.domElement);
   const hemisphere=new THREE.HemisphereLight(0xf8f5dc, 0x697258, 1.3);scene.add(hemisphere);
   const sun = new THREE.DirectionalLight(0xfff0ce, 2.0); sun.position.set(-300, 450, 180); scene.add(sun);
-  atmosphereView=compatibility?emptyView():createAtmosphereView(scene,{hemisphere,sun,heightAt:terrainSampler.heightAt,quality});
-  skylineSceneryView=compatibility?emptyView():createSkylineScenery(scene);
+  // Degraded 3D drops fog, weather lines, distant clouds and the streamed detail
+  // layers: they are the first things a school GPU budget refuses to draw.
+  if(degraded3d)scene.fog=null;
+  atmosphereView=compatibility||degraded3d?emptyView():createAtmosphereView(scene,{hemisphere,sun,heightAt:terrainSampler.heightAt,quality});
+  skylineSceneryView=compatibility||degraded3d?emptyView():createSkylineScenery(scene);
   airportView=compatibility?emptyView():createAirportView(scene,map,terrainSampler.heightAt);
   defenceDepotView=compatibility?emptyView():createDefenceDepotView(scene,map,terrainSampler.heightAt);
   vehicleDamageView=compatibility?emptyView():createVehicleDamageView(scene,terrainSampler.heightAt);
@@ -4396,13 +4560,13 @@ async function boot() {
   civicView=compatibility?emptyView():createCivicView(scene,map,terrainSampler.heightAt,{roadHeightAt:terrainSampler.roadHeightAt});
   noodleShopView=compatibility?emptyView():createNoodleShopView(scene,terrainSampler.heightAt);
   campusView=compatibility?emptyView():createCampusView(scene,map,terrainSampler.heightAt);
-  localDetailsView=compatibility?emptyView():createLocalDetailsView(scene,map,terrainSampler.heightAt);
+  localDetailsView=compatibility||degraded3d?emptyView():createLocalDetailsView(scene,map,terrainSampler.heightAt);
   parkAmenitiesView=compatibility?emptyView():createParkAmenitiesView(scene,{entries:PARK_AMENITIES,heightAt:terrainSampler.heightAt});
   if(parkAmenitiesView.obstacles)map.barriers.push(...parkAmenitiesView.obstacles);
   appendCapitalHighwayBarriers(map);
   map.barriers.push(...(campusView.obstacles||[]),...(localDetailsView.obstacles||[]));
   map.barriers.push(...(civicView.barriers||[]),...(noodleShopView.obstacles||[]));
-  neighbourhood = compatibility ? { update() {}, dispose() {}, stats: {},entries:[] } : createNeighbourhoodDetails(scene, map, surfaceAt,{lowGraphics:true,streaming:true});
+  neighbourhood = compatibility||degraded3d ? { update() {}, dispose() {}, stats: {},entries:[] } : createNeighbourhoodDetails(scene, map, surfaceAt,{lowGraphics:true,streaming:true});
   map.barriers.push(...(neighbourhood.backyardBarriers||[]));
   const groundVehicleHeightAt=compatibility?surfaceAt:terrainSampler.vehicleHeightAt;
   stuntsView=compatibility?emptyView():createStuntRampsView(scene,stunts);
@@ -4469,7 +4633,7 @@ async function boot() {
   const foliageTexture=await foliageImage;
   if(foliageTexture){foliageTexture.colorSpace=THREE.SRGBColorSpace;foliageTexture.anisotropy=2;}
   world=compatibility?{heightAt:surfaceAt,groundHeightAt:surfaceAt,update(){},dispose(){},stats:{}}:
-    createWorldView(scene,map,{lowGraphics:true,streaming:true,terrainSampler,rail:lightRail,foliageTexture,openingChunks:9});
+    createWorldView(scene,map,{lowGraphics:true,streaming:true,terrainSampler,rail:lightRail,foliageTexture,openingChunks:9,flatLighting:flatMaterials});
   world.vehicleHeightAt=(pose,road)=>stuntVehicleHeightAt(pose)??groundVehicleHeightAt(pose,road);
   const [boarding,pickup]=lightRail.stops;
   const parcelPoint=boarding&&[8,-8,14,-14,18,-18,22].map(distance=>{
@@ -4532,7 +4696,7 @@ async function boot() {
   });
   micromobility=createMicromobility(map);microView=compatibility?emptyView():createMicromobilityView(scene,(x,z)=>world.heightAt(x,z));
   const ground=world.heightAt;world.heightAt=(x,z)=>Math.max(ground(x,z)+skateHeightOffset(x,z),stunts.heightAt(x,z)??-Infinity);
-  civicExtrasView=compatibility?emptyView():createCivicExtrasView(scene,map,ground);
+  civicExtrasView=compatibility||degraded3d?emptyView():createCivicExtrasView(scene,map,ground);
   world.update(simulation.player, {maxLoads:0});
   streetDealers=createStreetDealers(map,{heightAt:world.heightAt,avoidPoints:micromobility.snapshot().assets});dealerView=compatibility?emptyView():createStreetDealersView(scene,world.heightAt);
   pedestrians=createPedestrians(scene,map,world.heightAt,{moveActor:(actor,dx,dz,radius)=>simulation.moveActor(actor,dx,dz,radius),entrances:[...ALL_STORES.map(s=>s.frontage).filter(Boolean),...CIVIC_INTERIOR_ENTRIES,...CAMPUS_GATES,...(neighbourhood.entries||[]),...streetDealers.services]});
@@ -4760,6 +4924,7 @@ async function boot() {
   equipment=createEquipment({consumeFlare:context=>progression.consumeFlare(context),hasLineOfSight:visible,canOccupy:(pose,options)=>simulation.canOccupy(pose,options),heightAt:world.heightAt});
   equipmentView=compatibility?emptyView():createEquipmentView(scene,world.heightAt);
   syncExternalVehicles();
+  if(flatMaterials){flattenMaterials(scene);flattenMaterials(interiorScene);}
   createMapImage(); loadProgress(); populatePlaces(); refreshModeUI(); renderCharacterChoices(); syncPlayerAppearance(); resize(); updateHud();
   if (careerError) $('save-status').textContent = [savedError, careerError].filter(Boolean).join(' ');
   const viewCanvas = renderer.domElement;
@@ -4818,7 +4983,10 @@ async function boot() {
       orbitHold = 3;
     },
   });
-  $('loading').textContent = compatibility?'Ready · 2D map view (WebGL unavailable)':'Ready';
+  $('loading').textContent = compatibility?'Ready · 2D map view (3D graphics were blocked)':degraded3d?'Ready · reduced 3D graphics':'Ready';
+  graphicsHealth.mode = compatibility?'2d':degraded3d?(flatMaterials?'degraded-flat':'degraded'):'full';
+  graphicsHealth.note = describeGraphics();
+  showGraphicsNote(graphicsHealth.note);
   $('startup-quality').value = quality;
   $('startup-quality').disabled = compatibility;
   $('graphics-test').disabled = compatibility;
@@ -4882,7 +5050,8 @@ async function boot() {
     visibleTraffic: trafficView.stats.visible||0,trafficView:Object.freeze({...trafficView.stats}), destination: destination?.id ?? null, routePoints: route.length,routePath:freezeCopy(route.map(p=>({x:p[0],z:p[1]}))),streetDealers:freezeCopy({services:streetDealers.services,people:streetDealers.snapshot(),view:dealerView.stats}),
     mapSelection: mapSelection ? Object.freeze({ ...mapSelection }) : null,
     mapView: Object.freeze({ zoom: mapView.zoom, ...map.bounds, x: fullMapProjection().cx, z: fullMapProjection().cz, scale: fullMapProjection().scale }),
-    rendering: Object.freeze({ frames:renderedFrames,calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, occupantPoseCacheSize:occupantPoses.size, quality, compatibility }), graphicsTest:freezeCopy({active:graphicsTest.active,profile:graphicsTest.current,result:graphicsResult}), world: Object.freeze({ ...world.stats }),
+    rendering: Object.freeze({ frames:renderedFrames,calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, occupantPoseCacheSize:occupantPoses.size, quality, compatibility,
+      mode:graphicsHealth.mode,rendererName:graphicsHealth.renderer,attempt:graphicsHealth.attempt,attempts:freezeCopy(graphicsHealth.attempts),probe:graphicsHealth.probe,hardware:graphicsHealth.hardware,webgpu:graphicsHealth.webgpu,degraded3d,flatMaterials,warnings:Object.freeze([...graphicsHealth.warnings]),note:graphicsHealth.note }), graphicsTest:freezeCopy({active:graphicsTest.active,profile:graphicsTest.current,result:graphicsResult}), world: Object.freeze({ ...world.stats }),
     pedestrians: Object.freeze({ ...pedestrians.stats, sample: Object.freeze(pedestrians.snapshot().slice(0,8)),routineSample:freezeCopy(pedestrians.snapshot().filter(p=>['coffee','work'].includes(p.ambient)).slice(0,12)) }), neighbourhood: Object.freeze({ ...neighbourhood.stats }),
     landmarks: Object.freeze({ ...landmarkView.stats }), actors: Object.freeze({ ...actorView.stats }),
     services:freezeCopy(progression.services),activity:freezeCopy(progression.state.activity),
