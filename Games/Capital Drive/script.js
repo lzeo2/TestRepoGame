@@ -4482,6 +4482,7 @@ function watchFirstFrames(){
   }
   graphicsHealth.probe='canvas-empty';
   quality='performance';resize();
+  if(!flatMaterials){flatMaterials=true;degraded3d=true;graphicsHealth.warnings.push('flat-material rescue: canvas held only sky');try{flattenMaterials(scene);flattenMaterials(interiorScene);}catch{}}
   showGraphicsNote(`${describeGraphics()} The last frames held nothing but the sky, so the profile was lowered.`);
 }
 async function boot() {
@@ -4498,7 +4499,7 @@ async function boot() {
   const visibleCanvas=document.createElement('canvas');
   const creationErrors=[];
   visibleCanvas.addEventListener('webglcontextcreationerror',event=>{const detail=String(event.statusMessage||'no status message').slice(0,160);creationErrors.push(detail);graphicsHealth.warnings.push(`context creation: ${detail}`);});
-  let savedWinner=null;try{savedWinner=JSON.parse(localStorage.getItem('capital-drive-render-winner')||'null');}catch{}
+  let savedWinner=null;try{savedWinner=JSON.parse(localStorage.getItem('capital-drive-render-winner')||'null');}catch{}if(savedWinner&&String(savedWinner.id||'').startsWith('offscreen')){savedWinner=null;try{localStorage.removeItem('capital-drive-render-winner');}catch{}}
   const ordered=[...WEBGL_ATTEMPTS,...(typeof OffscreenCanvas==='function'?OFFSCREEN_ATTEMPTS:[])].sort((a,b)=>a.id===savedWinner?.id?-1:b.id===savedWinner?.id?1:0).slice(0,12);
   const candidates=[];
   // A software rasteriser can take seconds per attempt; cap the whole search so a
@@ -4525,10 +4526,10 @@ async function boot() {
   const canvas=winner?.attempt.offscreen?visibleCanvas:(winner?.canvas||visibleCanvas);
   if(winner?.attempt.offscreen){renderer._capitalOffscreenCanvas=winner.canvas;renderer._capitalVisibleCanvas=visibleCanvas;renderer._capitalVisibleContext=visibleCanvas.getContext('2d');}
   if(winner){
-    renderer=winner.renderer;const context=renderer.getContext();const debug=context.getExtension('WEBGL_debug_renderer_info');
+    renderer=winner.renderer;if(renderer.debug)renderer.debug.onShaderError=(gl,program,vs,fs)=>{graphicsHealth.shaderErrors=(graphicsHealth.shaderErrors||0)+1;if(graphicsHealth.shaderErrors===1)graphicsHealth.warnings.push('shader validation failed (1282)');if(!flatMaterials){flatMaterials=true;degraded3d=true;try{flattenMaterials(scene);flattenMaterials(interiorScene);}catch{}}};const context=renderer.getContext();const debug=context.getExtension('WEBGL_debug_renderer_info');
     const rendererName=debug?context.getParameter(debug.UNMASKED_RENDERER_WEBGL):context.getParameter(context.RENDERER);
     graphicsHealth.renderer=String(rendererName||'unknown');graphicsHealth.attempt=winner.attempt.id;graphicsHealth.probe='ok';graphicsHealth.hardware=hardwareRasterization(document.createElement('canvas'));
-    try{localStorage.setItem('capital-drive-render-winner',JSON.stringify({id:winner.attempt.id}));}catch{}
+    if(!winner.attempt.offscreen){try{localStorage.setItem('capital-drive-render-winner',JSON.stringify({id:winner.attempt.id}));}catch{}}
     degraded3d=winner.attempt.id!==WEBGL_ATTEMPTS[0].id;flatMaterials=false;
     let savedQuality=null;try{savedQuality=localStorage.getItem('capital-drive-rendering-v1');}catch{}
     quality=degraded3d?'performance':chooseRenderQuality(savedQuality,rendererName);$('quality').value=quality;
@@ -5051,7 +5052,7 @@ async function boot() {
     mapSelection: mapSelection ? Object.freeze({ ...mapSelection }) : null,
     mapView: Object.freeze({ zoom: mapView.zoom, ...map.bounds, x: fullMapProjection().cx, z: fullMapProjection().cz, scale: fullMapProjection().scale }),
     rendering: Object.freeze({ frames:renderedFrames,calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, occupantPoseCacheSize:occupantPoses.size, quality, compatibility,
-      mode:graphicsHealth.mode,rendererName:graphicsHealth.renderer,attempt:graphicsHealth.attempt,attempts:freezeCopy(graphicsHealth.attempts),probe:graphicsHealth.probe,hardware:graphicsHealth.hardware,webgpu:graphicsHealth.webgpu,degraded3d,flatMaterials,warnings:Object.freeze([...graphicsHealth.warnings]),note:graphicsHealth.note }), graphicsTest:freezeCopy({active:graphicsTest.active,profile:graphicsTest.current,result:graphicsResult}), world: Object.freeze({ ...world.stats }),
+      mode:graphicsHealth.mode,rendererName:graphicsHealth.renderer,attempt:graphicsHealth.attempt,attempts:freezeCopy(graphicsHealth.attempts),probe:graphicsHealth.probe,shaderErrors:graphicsHealth.shaderErrors||0,hardware:graphicsHealth.hardware,webgpu:graphicsHealth.webgpu,degraded3d,flatMaterials,warnings:Object.freeze([...graphicsHealth.warnings]),note:graphicsHealth.note }), graphicsTest:freezeCopy({active:graphicsTest.active,profile:graphicsTest.current,result:graphicsResult}), world: Object.freeze({ ...world.stats }),
     pedestrians: Object.freeze({ ...pedestrians.stats, sample: Object.freeze(pedestrians.snapshot().slice(0,8)),routineSample:freezeCopy(pedestrians.snapshot().filter(p=>['coffee','work'].includes(p.ambient)).slice(0,12)) }), neighbourhood: Object.freeze({ ...neighbourhood.stats }),
     landmarks: Object.freeze({ ...landmarkView.stats }), actors: Object.freeze({ ...actorView.stats }),
     services:freezeCopy(progression.services),activity:freezeCopy(progression.state.activity),

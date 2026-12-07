@@ -62,7 +62,7 @@
       var r = snap.rendering || {};
       out.push(line('mode', r.mode));
       out.push(line('attempt', r.attempt));
-      out.push(line('probe', r.probe));
+      out.push(line('probe', r.probe) + '   shader errors: ' + (r.shaderErrors || 0));
       out.push(line('quality', r.quality));
       out.push(line('frames', r.frames));
       out.push(line('triangles', r.triangles) + '   calls: ' + (r.calls === undefined ? '-' : r.calls));
