@@ -157,7 +157,7 @@ def build_manifest(root, game=GAME):
     worker = directory / 'service-worker.js'
     if not worker.is_file():
         raise ManifestError('missing service-worker.js version seed')
-    excluded = {worker, directory / 'cache-manifest.js', directory / 'build-info.js'}
+    excluded = {worker, directory / 'cache-manifest.js'}
     pending = [directory / 'index.html', directory / 'script.js', directory / 'credits.html']
     visited = set()
     while pending:
@@ -237,18 +237,18 @@ def write_build(root, manifest, game=GAME):
         if path.read_bytes() != data:
             path.write_bytes(data)
     (directory / 'cache-manifest.js').write_text(render_manifest(manifest), encoding='utf-8')
-    (directory / 'build-info.js').write_text(render_build_info(build_info(root), manifest['build']), encoding='utf-8')
+    (directory / 'build-info.js').write_text(render_build_info(build_info(root)), encoding='utf-8')
 
 
-def render_build_info(info, build):
-    info['build'] = build
+def render_build_info(info):
     return HEADER + 'self.CAPITAL_BUILD = ' + json.dumps(info, indent=2) + ';\n' + """
 (function () {
-  var label = document.getElementById('build-version');
+  var label = document.getElementById('build-commit');
   if (!label) return;
   var info = self.CAPITAL_BUILD || {};
   if (info.commit) label.textContent = info.commit + (info.dirty ? '+' : '');
-  label.title = 'code commit ' + (info.commit || 'unknown') + ' · cache build ' + (info.build || 'unknown') + (info.committed ? ' · committed ' + info.committed : '');
+  var cache = (self.CAPITAL_CACHE_MANIFEST || {}).build;
+  label.title = 'code commit ' + (info.commit || 'unknown') + ' · cache build ' + (cache || 'unknown') + (info.committed ? ' · committed ' + info.committed : '');
 })();
 """
 
@@ -270,7 +270,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     try:
         if args.write:
-            (root / GAME / 'build-info.js').write_text(render_build_info(build_info(root), ''), encoding='utf-8')
+            (root / GAME / 'build-info.js').write_text(render_build_info(build_info(root)), encoding='utf-8')
         manifest = build_manifest(root)
         output = root / GAME / 'cache-manifest.js'
         if args.write:
