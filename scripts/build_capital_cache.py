@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import subprocess
 import re
 import sys
 from urllib.parse import quote, unquote, urlsplit
@@ -156,7 +157,7 @@ def build_manifest(root, game=GAME):
     worker = directory / 'service-worker.js'
     if not worker.is_file():
         raise ManifestError('missing service-worker.js version seed')
-    excluded = {worker, directory / 'cache-manifest.js'}
+    excluded = {worker, directory / 'cache-manifest.js', directory / 'build-info.js'}
     pending = [directory / 'index.html', directory / 'script.js', directory / 'credits.html']
     visited = set()
     while pending:
@@ -211,6 +212,22 @@ def check_build_stamps(root, manifest, game=GAME):
     return True
 
 
+def build_info(root):
+    """The commit the shipped code came from, so a build label cross-references Git."""
+    def git(*args):
+        return subprocess.run(['git', *args], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+    try:
+        commit = git('rev-parse', '--short=12', 'HEAD')
+        committed = git('show', '-s', '--format=%cI', 'HEAD')
+        generated = ('cache-manifest.js', 'build-info.js', 'index.html', 'service-worker.js')
+        changed = [line for line in git('status', '--porcelain', '--', 'Games/Capital Drive').splitlines()
+                   if line.strip() and os.path.basename(line[3:].strip().strip('"')) not in generated]
+        dirty = bool(changed)
+    except (subprocess.SubprocessError, OSError):
+        commit, committed, dirty = 'unknown', '', False
+    return {'commit': commit, 'committed': committed, 'dirty': dirty}
+
+
 def write_build(root, manifest, game=GAME):
     directory = Path(root) / game
     # Validate both stamps before writing either file.
@@ -220,6 +237,20 @@ def write_build(root, manifest, game=GAME):
         if path.read_bytes() != data:
             path.write_bytes(data)
     (directory / 'cache-manifest.js').write_text(render_manifest(manifest), encoding='utf-8')
+    (directory / 'build-info.js').write_text(render_build_info(build_info(root), manifest['build']), encoding='utf-8')
+
+
+def render_build_info(info, build):
+    info['build'] = build
+    return HEADER + 'self.CAPITAL_BUILD = ' + json.dumps(info, indent=2) + ';\n' + """
+(function () {
+  var label = document.getElementById('build-version');
+  if (!label) return;
+  var info = self.CAPITAL_BUILD || {};
+  if (info.commit) label.textContent = info.commit + (info.dirty ? '+' : '');
+  label.title = 'code commit ' + (info.commit || 'unknown') + ' · cache build ' + (info.build || 'unknown') + (info.committed ? ' · committed ' + info.committed : '');
+})();
+"""
 
 
 def render_manifest(manifest):
@@ -238,6 +269,8 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     try:
+        if args.write:
+            (root / GAME / 'build-info.js').write_text(render_build_info(build_info(root), ''), encoding='utf-8')
         manifest = build_manifest(root)
         output = root / GAME / 'cache-manifest.js'
         if args.write:
