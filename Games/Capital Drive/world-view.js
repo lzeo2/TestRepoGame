@@ -167,6 +167,9 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     pixels.data.set(createSurfacePixels());
     context.putImageData(pixels, 0, 0);
     const texture = new THREE.CanvasTexture(canvas);
+    // Canvas rows run top-down while UVs run bottom-up; without this flip the
+    // shader's kind row lands on an empty slot and every wall samples flat grey.
+    texture.flipY = false;
     texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
     textures.push(texture);
     surfaceMaterial = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.92, metalness: 0, vertexColors: true });
