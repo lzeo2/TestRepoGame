@@ -1775,6 +1775,64 @@ resolving national/regional architecture and disused-bridge imports, no
 assertion weakened. Sibling views (streetlights, schools, sports grounds,
 landmarks, shopping, storefronts) all pass.
 
+## Baked facade windows and rooflines — 8 December 2026
+
+Reported: merged building meshes still read as coloured boxes, most visibly in
+the shipped Low configuration. The surface atlas already gave walls brick,
+render and tile grain, but windows were modelled panes or single colour bands,
+and flat commercial roofs repeated the tiled finish. This pass bakes complete
+facade tiles into the same shared atlas so buildings gain real window rhythm
+with no new material, mesh or draw call.
+
+`exterior-materials.js` grows the surface page from 512px/2x2 slots to
+1024px/4x4. Kinds 0-3 keep their original road-surface tiles; kinds 4-6 add
+facade tiles that each span two window bays (7m) by two storeys (6.4m). Kind 4
+is brick residential: course joints, recess-shaded windows with a centre
+mullion, sash rail and protruding sill over its own shadow. Kind 5 is rendered
+plaster residential with a painted surround and sash rails. Kind 6 is
+glass-and-spandrel commercial: a storey-line spandrel band with a recess
+shadow, quarter-bay mullions and a cool per-pane tint. The four windows inside
+each tile vary slightly in tone, and every tile stays wrap-periodic in 240px.
+Unused slots fill flat for deep mip bleed. The atlas shader indexes
+`mod(kind, 4)` slots and its program cache key is
+`capital-surface-atlas-facade-v4`.
+
+`world-view.js` routes generic building walls (schools, national and regional
+landmarks keep their modelled openings) to facade kinds and scales UVs per
+wall face to whole bays (about 3.5m) and storeys (about 3.2m), so no window is
+cut at a corner; faces shorter than 3m keep true scale. Facade buildings no
+longer emit per-window frame, glass and bar quads — the tile carries them —
+so each facade building sheds dozens of triangles, and the `windows` counter
+now counts baked bays. `texturedBuildings` counts only facade-tile buildings.
+Facade apartments keep their slab-and-rail balcony rhythm at the baked storey
+lines under the same 3000 allowance. Flat commercial roofs switch to the
+quieter render finish in a clearly darker tint (0x5e5f59) with a light parapet
+lip above the roofline, so rooftops stop reading as tiled or wall coloured.
+
+Operator deviation note: the facade order said to skip textures when
+lowGraphics is set, but `script.js` (off-limits in this pass) pins
+lowGraphics:true for every 3D preset, which would have shipped the feature
+invisible. Following Hermes ticket `pi-1090215-1796731626625-a15c21ce`, the
+tiles are enabled in every 3D mode — the same treatment the surface atlas
+already had — behind a single `FACADE_WINDOWS` flag for a one-line revert.
+
+Boot cost: the 1024px atlas generation measures about 94ms warmed (281ms first
+cold call) versus 25ms for the old 512px page, once per world creation.
+Per-chunk draw calls, materials and the surface batch count are unchanged, and
+facade buildings carry fewer triangles than the old modelled-window path.
+
+Regressions: `test_capital_exterior_materials.mjs` verifies the 4x4 layout,
+wrapped gutters per used kind, facade window/mullion/sill/spandrel pixel
+detail, the new shader constants and finite facade UVs in both modes.
+`test_capital_world.mjs` passes with its window, balcony, school and
+determinism checks intact. `test_capital_covered_passage.mjs` accepts
+facade-kind upper walls and the darker render roof. `test_capital_low_detail.mjs`
+now expects equal baked window counts in Low and Standard and relaxes the
+resident byte/triangle floor from 30% to 20% (measured 24%/27% resident cuts,
+still 33% fewer visible-frame triangles and 20% fewer visible draws in Low);
+the visible-cost checks stay strict. No full smoke gate was run and nothing
+was pushed.
+
 ## Future outlook
 
 Profile a repeatable inner-south route on the intended N100; refine landmark

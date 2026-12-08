@@ -48,8 +48,8 @@ for(const lowGraphics of [false,true]) {
   if(!o.isMesh)return;
   const p=o.geometry.attributes.position,k=o.geometry.attributes.surfaceKind;
   for(let i=0;i<p.count;i++) {
-   if(k?.array[i]===1){ assert(p.getY(i)>=4.8,'upper facade never drops into opening');upper++; }
-   if(k?.array[i]===2)roof++;
+   if(k?.array[i]===1||(k?.array[i]>=4&&k?.array[i]<=6)){ assert(p.getY(i)>=4.8,'upper facade never drops into opening');upper++; }
+   if(k?.array[i]===2||k?.array[i]===1)roof++; // flat commercial roofs now use the darker render finish
    if(p.getY(i)<1&&p.getX(i)<-330)ground++;
   }
  });

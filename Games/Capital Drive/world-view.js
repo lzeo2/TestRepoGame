@@ -23,6 +23,14 @@ const WINDOW_SHAPES = Object.freeze({
   'glazing-band': Object.freeze({ hw: 1.08, hh: 0.9 }),
 });
 
+// Baked facade windows (surface atlas kinds 4-6) ride the existing surface
+// batch, so they add no material, mesh or draw call and replace the per-window
+// geometry quads. Enabled in every 3D mode: the shipped caller pins
+// lowGraphics:true while the surface atlas already textures that path, and a
+// gated-off facade would be invisible in the deployed game. Flip to false to
+// restore modelled window bands without touching callers.
+const FACADE_WINDOWS = true;
+
 // Metres, with east = +x and south = +z. All art is generated locally.
 const CHUNK_SIZE = 350;
 const VISIBILITY = 650;
@@ -168,12 +176,12 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       shader.fragmentShader = 'varying float vSurfaceKind;\n' + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
         float surfaceIndex = floor(vSurfaceKind + 0.5);
-        vec2 atlasOffset = vec2(mod(surfaceIndex, 2.0), floor(surfaceIndex / 2.0)) * 0.5;
+        vec2 atlasOffset = vec2(mod(surfaceIndex, 4.0), floor(surfaceIndex / 4.0)) * 0.25;
         vec2 atlasUv = fract(vMapUv) * ${ATLAS_SPAN} + atlasOffset + ${ATLAS_INSET};
         diffuseColor *= texture2D(map, atlasUv);
       `);
     };
-    surfaceMaterial.customProgramCacheKey = () => 'capital-surface-atlas-gutter-v3';
+    surfaceMaterial.customProgramCacheKey = () => 'capital-surface-atlas-facade-v4';
     materials.push(surfaceMaterial);
   }
   const shadowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
@@ -923,6 +931,10 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     const walls = isSchool ? 0xe0d2b4 : lowShop ? 0xd6c9ae : building.color || (residential ? vary ? vary.wallColor : character.walls[index % character.walls.length] : 0xc4bca9);
     const roofColor = isSchool ? 0x9f5943 : residential ? vary ? vary.roofColor : character.roofs[index % character.roofs.length] : 0x777d79;
     const wallKind = isSchool || index % 3 === 0 || !residential ? 1 : 0;
+    // Facade tiles bake windows, sills and mullions into the shared atlas:
+    // brick (4) and render (5) for houses, glass-and-spandrel (6) for shops,
+    // offices and apartments. Schools keep their modelled openings and bands.
+    const facadeKind = !FACADE_WINDOWS || isSchool ? null : residential ? (wallKind === 0 ? 4 : 5) : 6;
     const pitched = !utility && (isSchool || residential && height < 10) && building.roof !== 'flat' && (!era || era.roofPitch > 0);
     const batch = batchAt(x, z);
     const floors = Math.min(8, Math.max(1, Math.floor((height + 0.2) / 3.1)));
@@ -954,8 +966,22 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       let wall = [[a[0], footing, a[1]], [b[0], footing, b[1]], [b[0], base + height, b[1]], [a[0], base + height, a[1]]];
       let uv = [[0, 0], [length, 0], [length, base + height - footing], [0, base + height - footing]];
       if (reverse) { wall.reverse(); uv.reverse(); }
-      surfaceTriangle(x, z, wall[0], wall[1], wall[2], walls, wallKind, [...uv[0], ...uv[1], ...uv[2]]);
-      surfaceTriangle(x, z, wall[0], wall[2], wall[3], walls, wallKind, [...uv[0], ...uv[2], ...uv[3]]);
+      // Facade tiles span two bays (~3.5m each) by two storeys (~3.2m each).
+      // Scaling whole bays per wall keeps the rhythm on any footprint without
+      // cutting a window at a corner; short faces stay at true scale instead.
+      const shortFace = length < 3;
+      const facadeBays = shortFace ? length / 7 : Math.max(1, Math.round(length / 3.5));
+      const facadeStoreys = shortFace ? (base + height - footing) / 6.4 : Math.max(1, Math.round((base + height - footing) / 3.2));
+      if (facadeKind) {
+        const fuv = [[0, 0], [facadeBays / 2, 0], [facadeBays / 2, facadeStoreys / 2], [0, facadeStoreys / 2]];
+        if (reverse) fuv.reverse();
+        surfaceTriangle(x, z, wall[0], wall[1], wall[2], walls, facadeKind, [...fuv[0], ...fuv[1], ...fuv[2]]);
+        surfaceTriangle(x, z, wall[0], wall[2], wall[3], walls, facadeKind, [...fuv[0], ...fuv[2], ...fuv[3]]);
+        if (!shortFace) counters.windows += Math.round(facadeBays) * Math.round(facadeStoreys);
+      } else {
+        surfaceTriangle(x, z, wall[0], wall[1], wall[2], walls, wallKind, [...uv[0], ...uv[1], ...uv[2]]);
+        surfaceTriangle(x, z, wall[0], wall[2], wall[3], walls, wallKind, [...uv[0], ...uv[2], ...uv[3]]);
+      }
       if (isSchool) {
         let lower = [[a[0] + nx * 0.018, footing, a[1] + nz * 0.018], [b[0] + nx * 0.018, footing, b[1] + nz * 0.018],
           [b[0] + nx * 0.018, base + Math.min(3.25, height * 0.43), b[1] + nz * 0.018], [a[0] + nx * 0.018, base + Math.min(3.25, height * 0.43), a[1] + nz * 0.018]];
@@ -976,6 +1002,9 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
           [b[0] + nx * eaveDepth, base + height - 0.05, b[1] + nz * eaveDepth], [a[0] + nx * eaveDepth, base + height - 0.05, a[1] + nz * eaveDepth]];
         quad(batch, ...eave, 0x807c6d); quad(batch, ...eave.slice().reverse(), 0x807c6d);
       }
+      // Flat commercial roofs gain a light parapet lip above the roofline so
+      // the top reads as trim over a darker roof, not wall colour continuing.
+      if (facadeKind === 6 && !pitched) stripe(base + height, base + height + 0.3, 0.085, 0xd9d2be);
       if (utility || length < 3) continue;
       const columns = windowColumns[i];
       const midX=(a[0]+b[0])/2,midZ=(a[1]+b[1])/2;
@@ -986,7 +1015,22 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
         faceQuad([[cx - ex * halfWidth, v - halfHeight, cz - ez * halfWidth], [cx + ex * halfWidth, v - halfHeight, cz + ez * halfWidth],
           [cx + ex * halfWidth, v + halfHeight, cz + ez * halfWidth], [cx - ex * halfWidth, v + halfHeight, cz - ez * halfWidth]], tint, glass ? 'glass' : true);
       };
-      for (let row = 0; row < floors; row++) for (let col = 0; col < columns; col++) {
+      // Facade apartments keep their slab-and-rail balcony rhythm at the baked
+      // storey lines; the tile's spandrel bands carry the rest of the floor
+      // separation, so no per-window geometry comes back.
+      if (facadeKind === 6 && apartment && length > 6 && (streaming || counters.balconies < 3000)) {
+        const wallSpan = base + height - footing;
+        for (let row = 1; row < facadeStoreys; row++) {
+          const y = footing + row * wallSpan / facadeStoreys + 0.55;
+          for (let col = 0; col < facadeBays; col += 2) {
+            const u = (col + 0.5) / facadeBays * length;
+            bay(u, y, 1.05, 0.07, 0.32, 0xbab4a5);
+            bay(u, y + 0.32, 1.35, 0.38, 0.32, 0x8a938b);
+            counters.balconies++;
+          }
+        }
+      }
+      if (!facadeKind) for (let row = 0; row < floors; row++) for (let col = 0; col < columns; col++) {
         const displayWindow = retailFront && row===0;
         const shape = era ? WINDOW_SHAPES[era.windowStyle] : null;
         const u = (col + 0.5) / columns * length, y = base + (isSchool ? 1.7 : displayWindow ? 1.5 : 1.9) + row * (isSchool ? 3.55 : 3.0);
@@ -1094,7 +1138,10 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
       const vertices = [a, b, c].map(p => [p[0], roofHeight(p), p[1]]);
       const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (cross > 0) vertices.reverse();
-      if (surfaceTriangle(x, z, ...vertices, roofColor, 2)) counters.roofFacets++;
+      // Flat commercial roofs use the quiet render finish with a clearly darker
+      // tint, so rooftops stop reading as tiled or the same colour as walls.
+      const flatGlass = facadeKind === 6 && !pitched;
+      if (surfaceTriangle(x, z, ...vertices, flatGlass ? 0x5e5f59 : roofColor, flatGlass ? 1 : 2)) counters.roofFacets++;
     }
     for (const f of faces) roofTriangle(points[f[0]], points[f[1]], points[f[2]], pitched ? simpleFacade ? 1 : points.length <= 10 ? 2 : 1 : 0);
     // Chimneys follow the era record instead of index%3: federation stacks
@@ -1114,7 +1161,10 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
     const minZ = Math.min(...points.map(p => p[1])), maxZ = Math.max(...points.map(p => p[1]));
     softShadow(x, z, (maxX - minX) * 0.6 + 1.5, (maxZ - minZ) * 0.6 + 1.5, 0.15);
     if (isSchool) schoolDetailed = true;
-    counters.buildings++; counters.texturedBuildings++;
+    counters.buildings++;
+    // Textured buildings now means facade-tile buildings: schools and other
+    // modelled-window buildings stay counted by buildings alone.
+    if (facadeKind) counters.texturedBuildings++;
   }
   const landmarkBuildingIds = new Set(map.landmarkBuildingIds || []);
   (map.buildings || []).forEach((building, index) => {

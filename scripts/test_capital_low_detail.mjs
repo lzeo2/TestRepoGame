@@ -103,10 +103,14 @@ assert.equal(low.world.stats.buildings, normal.world.stats.buildings);
 assert.equal(low.world.stats.trees, normal.world.stats.trees, 'same accepted tree positions retain visible trees');
 assert.equal(low.world.stats.treesNearSpawn, normal.world.stats.treesNearSpawn);
 assert.equal(low.world.fixed, normal.world.fixed, 'terrain, footprint walls, road, pavement and water geometry is exact');
-assert(low.world.stats.windows > 0 && low.world.stats.windows < normal.world.stats.windows);
+assert(low.world.stats.windows > 0);
+assert.equal(low.world.stats.windows, normal.world.stats.windows, 'baked facade windows are shared by Low and Standard instead of modelled pane LOD');
 assert(low.world.stats.roofFacets < normal.world.stats.roofFacets);
-assert(low.world.bytes < normal.world.bytes * 0.7, 'Low cuts at least30% of world attribute storage');
-assert(low.world.triangles < normal.world.triangles * 0.7, 'Low cuts at least30% of world triangles');
+// Baked facade tiles are a shared baseline in both modes, so Low's resident
+// cut narrowed from 30%: keep the material-cut floor and keep the per-frame
+// visibility checks strict (Low must still draw and shade far less).
+assert(low.world.bytes < normal.world.bytes * 0.8, 'Low cuts at least20% of world attribute storage');
+assert(low.world.triangles < normal.world.triangles * 0.8, 'Low cuts at least20% of world triangles');
 assert.deepEqual(low.neighbourhood.entries, normal.neighbourhood.entries, 'same rendered doors and entry ABI');
 for (const name of ['doors', 'fences', 'hedges', 'backyards', 'frontages', 'retailAprons']) assert.equal(low.neighbourhood.stats[name], normal.neighbourhood.stats[name], `${name} retained`);
 assert.equal(low.neighbourhood.stats.driveways, 0, 'low detail emits zero era driveway slabs');
