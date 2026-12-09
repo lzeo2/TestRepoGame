@@ -4392,7 +4392,7 @@ function showGraphicsNote(text){
   note.hidden=!text;
 }
 function describeGraphics(){
-  if(compatibility)return `Graphics: no 3D context (${graphicsHealth.warnings[0]||'WebGL blocked by this machine'}). ${graphicsHealth.webgpu==='detected-no-renderer'?'WebGPU detected, but no vendored renderer is available; ':''}${graphicsHealth.attempts.length} rendering attempts recorded. This browser blocked 3D, so the 2D map view is showing.`;
+  if(compatibility)return `Graphics: no 3D context (${graphicsHealth.warnings[0]||'WebGL blocked by this machine'}). ${graphicsHealth.webgpu==='detected-no-renderer'?'WebGPU detected, but no vendored renderer is available; ':''}${graphicsHealth.attempts.length} rendering attempts recorded. This browser blocked 3D, so the 2D map view is showing. On ChromeOS: Settings, System, turn on Use graphics acceleration when available, then restart Chrome. A school-managed device may block it permanently.`;
   const detail=[graphicsHealth.renderer,graphicsHealth.attempt,`probe ${graphicsHealth.probe}`];
   if(graphicsHealth.hardware==='software-only')detail.push('software rasteriser');
   if(flatMaterials)detail.push('flat colours, lit shaders skipped');
@@ -5000,7 +5000,7 @@ async function boot() {
       orbitHold = 3;
     },
   });
-  $('loading').textContent = compatibility?'Ready · 2D map view (3D graphics were blocked)':degraded3d?'Ready · reduced 3D graphics':'Ready';
+  $('loading').textContent = compatibility?'Ready · 2D map (3D blocked, see graphics note)':degraded3d?'Ready · reduced 3D graphics':'Ready';
   graphicsHealth.mode = compatibility?'2d':degraded3d?(flatMaterials?'degraded-flat':'degraded'):'full';
   graphicsHealth.note = describeGraphics();
   showGraphicsNote(graphicsHealth.note);
