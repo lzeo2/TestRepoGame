@@ -4494,7 +4494,20 @@ async function boot() {
   ({ map, terrainSampler, stunts } = sourceWorld);
   const addressData = sourceWorld.addressData;
   const tower = map.landmarks.find(place => place.id === 'black-mountain-tower');
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0xa9c9d5); scene.fog = new THREE.Fog(0xa9c9d5, 230, 750);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfe0e8); scene.fog = new THREE.Fog(0xcfe0e8, 300, 1150);
+  try{
+    const skyCanvas=document.createElement('canvas');skyCanvas.width=8;skyCanvas.height=256;
+    const skyCtx=skyCanvas.getContext('2d');const skyGrad=skyCtx.createLinearGradient(0,0,0,256);
+    skyGrad.addColorStop(0,'#2f6bb4');skyGrad.addColorStop(.2,'#4f86c4');skyGrad.addColorStop(.34,'#6f9fd0');
+    skyGrad.addColorStop(.45,'#a9cbe4');skyGrad.addColorStop(.5,'#cfe0e8');skyGrad.addColorStop(.54,'#cdd9da');
+    skyGrad.addColorStop(.62,'#a8b4b5');skyGrad.addColorStop(1,'#8b9695');
+    skyCtx.fillStyle=skyGrad;skyCtx.fillRect(0,0,8,256);
+    const skyTexture=new THREE.CanvasTexture(skyCanvas);skyTexture.colorSpace=THREE.SRGBColorSpace;
+    const skyDome=new THREE.Mesh(new THREE.SphereGeometry(3200,32,16),
+      new THREE.MeshBasicMaterial({map:skyTexture,side:THREE.BackSide,fog:false,depthWrite:false}));
+    skyDome.name='Sky dome';skyDome.renderOrder=-1;scene.add(skyDome);
+  }catch{}
+
   camera = new THREE.PerspectiveCamera(58, 1, .3, 4500);
   captureGlWarnings();
   const visibleCanvas=document.createElement('canvas');
