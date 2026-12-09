@@ -48,8 +48,10 @@ export function appearanceForPerson(id) {
 }
 
 export function createPersonGeometries() {
-  const capsule = new THREE.CapsuleGeometry(1, 1, 2, 5);
-  const sphere = new THREE.SphereGeometry(1, 6, 4);
+  // Enough radial segments that limbs read as rounded at walking distance,
+  // still cheap enough for the instanced pedestrian batches.
+  const capsule = new THREE.CapsuleGeometry(1, 1, 3, 6);
+  const sphere = new THREE.SphereGeometry(1, 8, 6);
   // Sculpt the existing shared vertices once. Clothing narrows at the hem/cuff;
   // heads have a narrower jaw and flatter forward face instead of a round bead.
   // Hair and hands retain the same coherent rounded, tapered art vocabulary.
