@@ -1,5 +1,5 @@
 'use strict';
-const buildId = 'a03c74f5ebf2'; // Generated build ID
+const buildId = '51014b42a309'; // Generated build ID
 importScripts(`./cache-manifest.js?capital-build=${buildId}`);
 
 const manifest = self.CAPITAL_CACHE_MANIFEST;
