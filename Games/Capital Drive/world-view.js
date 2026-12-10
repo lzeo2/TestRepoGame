@@ -1314,7 +1314,7 @@ export function createWorldView(scene, map, { lowGraphics = false, streaming = f
   const signPlacements = [];
   const signSpacing = [];
   for (const node of intersections) {
-    if (signPlacements.length >= 84 || signSpacing.some(p => Math.hypot(p.x - node.x, p.z - node.z) < 95)) continue;
+    if (signPlacements.length >= 132 || signSpacing.some(p => Math.hypot(p.x - node.x, p.z - node.z) < 68)) continue;
     const roads = [...node.roads.values()].filter(r => r.name);
     if (roads.length < 2) continue;
     signSpacing.push(node);

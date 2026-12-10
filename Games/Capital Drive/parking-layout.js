@@ -32,7 +32,7 @@ export function generateParkedCars(map,{isClear=()=>true}={}){
  for(const road of roads){
   const p=roadProfile(road),tags=road.sourceTags||{},parking=tags.service==='parking_aisle'||road.service==='parking_aisle';
   if(['private','no'].includes(tags.access)||['private','no'].includes(tags.motor_vehicle))continue;
-  if(!parking&&(!road.name||!['residential','tertiary','unclassified'].includes(road.type)))continue;
+  if(!parking&&(!road.name||!['residential','tertiary','unclassified','secondary'].includes(road.type)))continue;
   const offset=parking?p.driveWidth/2+1.25:p.driveWidth/2-.8;
   if(!parking&&(!p.trafficAllowed||offset-Math.min(p.driveWidth*.23,3.2)<2.55))continue;
   let along=12+random()*24;
@@ -42,7 +42,7 @@ export function generateParkedCars(map,{isClear=()=>true}={}){
    while(along<length-7){
     const side=random()<.5?1:-1,x=a[0]+dx*along/length+dz/length*offset*side,z=a[1]+dz*along/length-dx/length*offset*side,suv=random()<.43;
     add({id:`parked:${serial++}`,x,z,yaw:Math.atan2(-dx,-dz)+(side<0?Math.PI:0),suv,modelId:suv?'gravel':serial%4===0?'orchard':'lantern',color:palette[Math.floor(random()*palette.length)],sourceRoadId:road.sourceId||road.id,parkingType:parking?'source-parking-aisle':'wide-curb'});
-    along+=parking?22+random()*25:90+random()*90;
+    along+=parking?11+random()*11:38+random()*46;
    }
    along=Math.max(8,along-length);
   }

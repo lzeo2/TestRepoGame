@@ -85,7 +85,7 @@ try {
   simulation.setExternalVehicles(buses.vehicles);
   assert.equal(simulation.traffic.length, 40);
   assert.equal(buses.vehicles.length, 2);
-  assert.equal(parked.length, 887);
+  assert.equal(parked.length, 1474);
   function auditRoutes(frame) {
     for (const car of simulation.traffic) if (car.active) {
       if (!auditedEdges.has(car.edge.id)) {
@@ -114,7 +114,7 @@ try {
   const progressed = driven.filter(distance => distance > 30).length;
   assert(progressed >= 20, 'most ambient cars make useful progress on physically traversable source roads');
   const stopped = snapshots.map(snapshot => snapshot.filter(car => car.speed < .1).length);
-  console.log(`PASS ambient routes: 40 cars, 2 buses, 887 parked and ${map.barriers.length} actual barriers; 7200 frames audit selected static lanes; ${auditedEdges.size} traversable directed lanes, ${progressed} cars progressed; stopped ${stopped.join('/')} (legitimate physical queues remain).`);
+  console.log(`PASS ambient routes: 40 cars, 2 buses, 1474 parked and ${map.barriers.length} actual barriers; 7200 frames audit selected static lanes; ${auditedEdges.size} traversable directed lanes, ${progressed} cars progressed; stopped ${stopped.join('/')} (legitimate physical queues remain).`);
 } finally {
   civic.dispose();
   noodle.dispose();

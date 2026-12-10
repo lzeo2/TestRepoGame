@@ -71,6 +71,17 @@ export function createStreetAssetsView(scene,heightAt,{nitroStations=[],petrolFo
       box(site.x,y+2.2,site.z,.34,.06,.16,site.yaw,0xe5e1d1);
     }
   }
+  // One original bin per rendered stop. It sits on the same lateral band the
+  // sourced shelter or bench already cleared beside the carriageway.
+  function binAt(stop) {
+    const site=stop.furniture.find(part=>part.role==='shelter')||stop.furniture.find(part=>part.role==='bench');
+    if(!site)return;
+    const side=[...stop.id].reduce((sum,ch)=>sum+ch.charCodeAt(0),0)&1?-1:1;
+    const wide=site.role==='shelter',p=local(site,side*(wide?1.85:1.15),wide?side*.2:0),y=ground(p.x,p.z);
+    if(y===null)return;
+    box(p.x,y+.45,p.z,.55,.9,.55,site.yaw,0x3d4a3f);
+    box(p.x,y+.93,p.z,.58,.07,.58,site.yaw,0x2f3a30);
+  }
   function paintBay(site) {
     // Short strips follow the forecourt surface more closely on sloping sites.
     for(const side of [-1,1]) {
@@ -143,7 +154,7 @@ export function createStreetAssetsView(scene,heightAt,{nitroStations=[],petrolFo
     lastX=focus.x;lastZ=focus.z;stats.stops=stats.fuelStations=stats.petrolCanopies=stats.petrolPylons=stats.instances=0;
     const selected=selectStreetAssets(focus,STREET_ASSET_VIEW_LIMITS);
     for(const stop of selected.stops) {
-      const before=stats.instances;stop.furniture.forEach(furniture);if(stats.instances>before)stats.stops++;
+      const before=stats.instances;stop.furniture.forEach(furniture);binAt(stop);if(stats.instances>before)stats.stops++;
     }
     for(const fuel of selected.fuelStations) {
       const before=stats.instances,forecourt=forecourts.get(fuel.id);

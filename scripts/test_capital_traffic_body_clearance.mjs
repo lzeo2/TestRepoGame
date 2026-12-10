@@ -64,7 +64,7 @@ try {
   simulation.setExternalVehicles(buses.vehicles);
   assert.equal(simulation.traffic.length, 40);
   assert.equal(buses.vehicles.length, 2);
-  assert.equal(parked.length, 887);
+  assert.equal(parked.length, 1474);
   function assertClear(frame) {
     for (const car of simulation.traffic) if (car.active) {
       assert(simulation.canOccupy(car), `${car.id} body overlaps at frame ${frame}, x=${car.x}, z=${car.z}, yaw=${car.yaw}`);
@@ -82,7 +82,7 @@ try {
   // The observed roundabout cars form a valid following queue behind the
   // stationary player. Do not demand that cars drive through that real blocker.
   const stopped = snapshots.map(snapshot => snapshot.filter(car => car.speed < .1).length);
-  console.log(`PASS traffic body clearance: 40 cars, 2 buses, 887 parked and ${map.barriers.length} actual barriers; all 7200 frames retain whole-body clearance; captured rotation/released lead verified; stopped ${stopped.join('/')} (legitimate physical queues remain).`);
+  console.log(`PASS traffic body clearance: 40 cars, 2 buses, 1474 parked and ${map.barriers.length} actual barriers; all 7200 frames retain whole-body clearance; captured rotation/released lead verified; stopped ${stopped.join('/')} (legitimate physical queues remain).`);
 } finally {
   civic.dispose();
   noodle.dispose();
