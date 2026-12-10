@@ -3719,12 +3719,36 @@ function restoreParkedCars() {
   simulation.setParkedCars(parkedSourceCars); simulation.abandonedCars.length = 0;
   parkedView?.restore();
 }
+// Quality-gated resolution scale. Downgrades persist for the whole session.
+const RES_MIN_DPR = 0.75, RES_PIXEL_CAP = 2400000;
+let resDowngrades = 0, resSlowMs = 0;
+function baseDprFor(q) {
+  if (q === 'realism') return Math.min(window.devicePixelRatio || 1, 1.5);
+  return q === 'standard' ? 1.25 : 1; // performance and low keep dpr 1
+}
+function resolutionDpr(baseW, baseH) {
+  const dpr = Math.max(RES_MIN_DPR, baseDprFor(quality) * 0.75 ** resDowngrades);
+  const cap = Math.sqrt(RES_PIXEL_CAP / Math.max(1, baseW * baseH));
+  return Math.min(dpr, Math.max(RES_MIN_DPR, cap));
+}
+function trackRenderPerformance(dt) {
+  if (compatibility || graphicsTest.active) return;
+  if (baseDprFor(quality) * 0.75 ** resDowngrades <= RES_MIN_DPR) { resSlowMs = 0; return; }
+  const expected = 1 / renderProfile(quality).fps;
+  if (dt > Math.max(0.028, expected * 1.12)) resSlowMs += dt * 1000; else resSlowMs = 0;
+  if (resSlowMs < 3000) return;
+  resSlowMs = 0;
+  resDowngrades++;
+  resize();
+  console.info('Capital Drive: sustained frame time above target; resolution scale lowered one step.');
+}
 function resize() {
   clearInput();
   viewRevision++;
   if (!renderer) return;
   const w = window.innerWidth, h = window.innerHeight,profile=renderProfile(quality),scale=Math.min(1,profile.width/w,profile.height/h);
   if(!compatibility)renderer.toneMappingExposure=profile.exposure??1.05;
+  if (!compatibility) renderer.setPixelRatio(resolutionDpr(Math.round(w * scale), Math.round(h * scale)));
   renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
   camera.aspect = w / h; camera.updateProjectionMatrix(); cameraReady = false;
   if ($('map-dialog').open) { fitMapCanvas(); drawMap($('full-map'), true); }
@@ -4139,6 +4163,7 @@ function animate(time) {
   if (!framePacer.ready(time,renderProfile(quality).fps)) return;
   if(!renderGate.shouldRender({paused:paused()&&!graphicsTest.active,hidden:document.hidden,cinematic:cutscenes.snapshot().active,tracking,revision:viewRevision,pendingChunks:pendingWorldChunks()}))return;
   const renderDt = Math.min(.1, (time - (lastRender || time)) / 1000); lastRender = time;
+  trackRenderPerformance(renderDt);
   const p = focus(), activeDt = paused()&&!tracking ? 0 : renderDt;
   const liveActor=gameplay.state.actor;
   let drawnActor=skylineAirPose?{...liveActor,feetY:skylineAirPose.y,skydive:skylineAirPose.skydive}:jetpack.active?{...liveActor,feetY:jetpack.feetY}:
