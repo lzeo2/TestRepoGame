@@ -160,7 +160,7 @@ function mallDimensions(entry, building) {
   return { width, depth, sourceExtent: extent };
 }
 
-export function createInteriors(map, { heightAt = () => 0, stores = [], publicEntries = [], heistSites = [] } = {}) {
+export function createInteriors(map, { heightAt = () => 0, stores = [], publicEntries = [], heistSites = [], lookouts = [] } = {}) {
   const buildings = new Map((map.buildings || []).map(b => [String(b.id), b]));
   const entries = [], index = new Map(), identities = new Set();
   const occupiedBuildings = new Set([...stores, ...publicEntries.filter(e => ['gym', 'mall', 'school'].includes(e.type))].map(s => String(s.buildingId)));
@@ -220,6 +220,14 @@ export function createInteriors(map, { heightAt = () => 0, stores = [], publicEn
       serviceId: site.id, heistSiteId: site.id, type: 'shop', variant: site.kind, name: site.name,vaultPuzzle:site.vaultPuzzle===true,
       ...front, yaw: site.yaw + Math.PI, width: site.width, depth: site.depth, floorY: site.floor + .14 });
   }
+  // Public lookouts are their own doorways, never a heist interior: the deck is a
+  // distinct space with its own glazed drum and the mapped city standing outside it.
+  for (const lookout of lookouts) {
+    if (!lookout || typeof lookout.id !== 'string' || !validPoint(lookout) || !Number.isFinite(lookout.yaw)) continue;
+    add({ id: lookout.id, type: 'lookout', name: lookout.name || 'Black Mountain Tower lookout',
+      x: lookout.x, z: lookout.z, yaw: lookout.yaw, width: 18, depth: 18,
+      ...(Number.isFinite(lookout.deckHeight) ? { deckHeight: lookout.deckHeight } : {}) });
+  }
   Object.freeze(entries);
   let active = null, collider = null, outside = null, generatedPlans = 0;
   function findEntry(pose, { exteriorPreview = false } = {}) {
@@ -235,6 +243,61 @@ export function createInteriors(map, { heightAt = () => 0, stores = [], publicEn
       }
     }
     return best;
+  }
+  function lookoutPanorama(entry) {
+    const o = { x: entry.x, z: entry.z, yaw: entry.yaw };
+    // The basin is lifted toward the deck and the city pulled in, so the window is
+    // filled with recognisable shapes instead of a hairline on the horizon. Heights
+    // are exaggerated with it: this is an interpretive vista, not a survey.
+    const drop = -(Number.isFinite(entry.deckHeight) ? entry.deckHeight : 78) * 0.2;
+    const compress = r => 60 + Math.max(0, r) * 0.075;
+    const buildings = [];
+    for (const building of map.buildings || []) {
+      const points = building.points;
+      if (!points || points.length < 3) continue;
+      // Most mapped footprints carry no height tag; give them the plausible roof
+      // line for their type instead of dropping them out of the skyline.
+      const tagged = Number(building.height);
+      const height = Number.isFinite(tagged) ? tagged
+        : /apartment|office|commercial|hotel|retail|school|church|hospital/.test(building.type || '') ? 14 : 5;
+      if (height < 2.5) continue;
+      let sx = 0, sz = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const point of points) {
+        sx += point[0]; sz += point[1];
+        minX = Math.min(minX, point[0]); maxX = Math.max(maxX, point[0]);
+        minZ = Math.min(minZ, point[1]); maxZ = Math.max(maxZ, point[1]);
+      }
+      const centre = localPoint(o, { x: sx / points.length, z: sz / points.length });
+      const r = Math.hypot(centre.x, centre.z);
+      if (r < 55 || r > 3400) continue;
+      const scale = compress(r) / r;
+      buildings.push({ r, x: centre.x * scale, z: centre.z * scale,
+        width: clamp((maxX - minX) * .55, 5, 58), depth: clamp((maxZ - minZ) * .55, 5, 58),
+        height: clamp(height * 1.1, 5, 46), color: height > 26 ? 0xb4bebc : height > 13 ? 0xc2c1b2 : 0xc8c3b1 });
+    }
+    buildings.sort((a, b) => a.r - b.r);
+    const water = [];
+    const lake = (map.areas || []).filter(area => area.type === 'water' && Array.isArray(area.points))
+      .sort((a, b) => b.points.length - a.points.length)[0];
+    if (lake) {
+      const step = Math.max(1, Math.ceil(lake.points.length / 200));
+      for (let i = 0; i < lake.points.length; i += step) {
+        const point = localPoint(o, { x: lake.points[i][0], z: lake.points[i][1] });
+        const r = Math.hypot(point.x, point.z);
+        if (r > 3600) continue;
+        const scale = compress(r) / Math.max(r, 1);
+        water.push([point.x * scale, point.z * scale]);
+      }
+    }
+    const city = buildings.slice(0, 700).map(({ r, ...rest }) => rest);
+    const centre = points => {
+      const total = points.reduce((sum, point) => Array.isArray(point)
+        ? { x: sum.x + point[0], z: sum.z + point[1] } : { x: sum.x + point.x, z: sum.z + point.z }, { x: 0, z: 0 });
+      const length = Math.hypot(total.x, total.z) || 1;
+      return { x: total.x / length, z: total.z / length };
+    };
+    const focus = city.length ? centre(city.map(item => ({ x: item.x, z: item.z }))) : centre(water);
+    return { drop, buildings: city, water, focus };
   }
   function build(entry) {
     let { width, depth } = entry;
@@ -279,6 +342,55 @@ export function createInteriors(map, { heightAt = () => 0, stores = [], publicEn
       const point = { ...worldPoint(origin, x, z), yaw: origin.yaw, y: floorY, kind, width };
       doors.push(point); return point;
     };
+
+    if (entry.type === 'lookout') {
+      // A glazed drum on the tower podium. The room is fictional; every bearing and
+      // footprint in the window comes from the map, compressed so it reads from the deck.
+      const radius = 9, doorGap = 2.4, deckHeight = Number.isFinite(entry.deckHeight) ? entry.deckHeight : 78;
+      const theta = i => Math.PI / 8 + i * Math.PI / 4;
+      const ring = Array.from({ length: 8 }, (_, i) => ({ x: radius * Math.sin(theta(i)), z: radius * Math.cos(theta(i)) }));
+      const spawn = { ...worldPoint(origin, 0, 6.6), y: floorY, yaw: origin.yaw + Math.PI };
+      const exit = door('exit', 0, -radius + .3, doorGap);
+      let doorEdge = 0, deepest = Infinity;
+      for (let i = 0; i < 8; i++) {
+        const mz = (ring[i].z + ring[(i + 1) % 8].z) / 2;
+        if (mz < deepest) { deepest = mz; doorEdge = i; }
+      }
+      const glass = [], cylinders = [], panorama = lookoutPanorama(entry);
+      for (let i = 0; i < 8; i++) {
+        const a = ring[i], b = ring[(i + 1) % 8];
+        const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz), yaw = Math.atan2(-dz, dx);
+        const segments = i === doorEdge
+          ? [[-(length + doorGap) / 4, (length - doorGap) / 2], [(length + doorGap) / 4, (length - doorGap) / 2]]
+          : [[0, length]];
+        for (const [offset, span] of segments) {
+          if (span < .2) continue;
+          const mx = (a.x + b.x) / 2 + (dx / length) * offset, mz = (a.z + b.z) / 2 + (dz / length) * offset;
+          box(furniture, 'parapet', mx, mz, span, .22, .45, 0x76807a, 0, yaw);
+          const world = worldPoint(origin, mx, mz);
+          glass.push({ x: world.x, z: world.z, y: floorY + .44, width: span - .04, depth: .05,
+            height: 2.5, yaw: origin.yaw + yaw, color: 0xa8bdc2 });
+          for (const side of [-1, 1]) box(details, 'mullion', mx + Math.cos(yaw) * side * span / 2,
+            mz - Math.sin(yaw) * side * span / 2, .12, .16, 2.96, 0x8d958f);
+        }
+        box(details, 'soffit', (a.x + b.x) / 2, (a.z + b.z) / 2, length, .42, .22, 0x4b5451, 2.94, yaw);
+      }
+      for (const [x, z, yaw] of [[0, 5.4, Math.PI], [0, -5.4, 0], [5.4, 0, -Math.PI / 2], [-5.4, 0, Math.PI / 2]])
+        box(furniture, 'bench', x, z, 2.6, .72, .46, 0x6f7a6c, 0, yaw);
+      for (const [x, z] of [[3.4, 3.4], [-3.4, 3.4], [3.4, -3.4], [-3.4, -3.4]])
+        box(details, 'telescope', x, z, .34, .34, 1.42, 0x46504c);
+      cylinders.push({ ...worldPoint(origin, 0, 0), y: floorY, height: 3.1, radius: 2.2, color: 0x67716c });
+      box(details, 'lift-door', 0, 2.22, 1.9, .06, 2.2, 0x919a95);
+      box(details, 'lift-door', 0.5, 2.24, .04, .05, 2.1, 0x5a625e);
+      for (const side of [-1, 1]) box(details, 'shop-light', side * 4.4, -.6, 1.5, .5, .07, 0xf0e4b9, 2.62);
+      const plaque = box(details, 'shop-sign', 0, 7.9, 5.2, .05, .48, 0x354b4b, 1.98);
+      plaque.label = 'LOOKOUT';
+      return freeze({ id: entry.id, buildingId: entry.buildingId || `${entry.id}-drum`, type: 'lookout', storeId: null,
+        name: entry.name, origin, width: 18, depth: 18, floorY, spawn, exit, counter: null,
+        walls, doors, furniture, rooms, activities, details, glass, cylinders, panorama,
+        footprint: ring.map(point => ({ ...point })), floorColor: 0x6c756f,
+        layoutNote: 'Interpretive glazed lookout; mapped bearings and footprints, compressed for the window view.' });
+    }
     const gap = entry.heistSiteId ? (entry.variant === 'bank' ? 2.34 : 1.74) : entry.variant === 'noodles' ? 2 : 1.5, sideWidth = (width - gap) / 2;
     const commonShop=entry.type==='shop'&&!entry.heistSiteId&&['cafe','grocery','retail'].includes(entry.variant);
     const frontWindow=centre=>{
@@ -320,6 +432,7 @@ export function createInteriors(map, { heightAt = () => 0, stores = [], publicEn
     const exit = door('exit', 0, 0.9, gap);
     const spawn = { ...worldPoint(origin, 0, 1.65), y: floorY, yaw: origin.yaw + Math.PI };
     let counter = null, exercise = null, noodleCook = null, boothGuest = null, heist = null;
+
     if (entry.type === 'house' && !templateFits) {
       buildFittedHouse();
     } else if (entry.type === 'house') {

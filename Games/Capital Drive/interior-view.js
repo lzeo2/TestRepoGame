@@ -17,9 +17,16 @@ export function createInteriorView(scene) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lootMaterial = new THREE.MeshLambertMaterial({ color: 0xeec964 });
   let disposed = false, current = null, lootMarker = null, roomTriangles = 0, homePalette = null, homeStatusKey = '';
+  const extras = [], extrasMaterials = [];
+  let savedBackground = null, backgroundSaved = false, savedFog = null, fogSaved = false;
   const stats = { active: 0, meshes: 0, draws: 0, triangles: 0, furniture: 0 };
   function clear() {
     for (const mesh of [...root.children]) { root.remove(mesh); mesh.geometry.dispose(); }
+    for (const extra of extras) { if (extra.material && !extrasMaterials.includes(extra.material)) extra.material.dispose(); }
+    for (const item of extrasMaterials) item.dispose();
+    extras.length = 0; extrasMaterials.length = 0;
+    if (backgroundSaved) { scene.background = savedBackground; backgroundSaved = false; }
+    if (fogSaved) { scene.fog = savedFog; fogSaved = false; }
     current = null; lootMarker = null; roomTriangles = 0; homePalette = null; homeStatusKey = '';
     Object.assign(stats, { active: 0, meshes: 0, draws: 0, triangles: 0, furniture: 0 });
   }
@@ -86,7 +93,7 @@ export function createInteriorView(scene) {
       floor.computeVertexNormals();
       // Match the box batches' attribute schema for the one-draw merge.
       floor.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(positions.length / 3 * 2), 2));
-      addGeometry(floor, palette?.floor ?? 0xa88e70);
+      addGeometry(floor, plan.floorColor ?? palette?.floor ?? 0xa88e70);
     } else box(o.x + s * plan.depth / 2, plan.floorY - 0.08, o.z + c * plan.depth / 2,
       plan.width, 0.16, plan.depth, o.yaw, plan.type === 'house' ? 0xa88e70 : 0xb3b1a0);
     for (const room of plan.rooms || []) {
@@ -433,11 +440,84 @@ export function createInteriorView(scene) {
     // A pale door mat gives the explicit exit interaction a visible anchor.
     box(plan.exit.x, plan.floorY + 0.018, plan.exit.z, 1.05, 0.025, 0.7, o.yaw, 0x687a65);
     const merged = mergeGeometries(pieces, false);
+    if (plan.glass?.length || plan.cylinders?.length || plan.panorama) {
+      const basic = options => { const created = new THREE.MeshBasicMaterial({ fog: false, ...options }); extrasMaterials.push(created); return created; };
+      const track = item => { extras.push(item); return item; };
+      for (const pane of plan.glass || []) {
+        const glass = track(new THREE.Mesh(new THREE.BoxGeometry(pane.width, pane.height, pane.depth)
+          .rotateY(pane.yaw).translate(pane.x, pane.y + pane.height / 2, pane.z),
+          basic({ color: pane.color, transparent: true, opacity: .24, depthWrite: false, side: THREE.DoubleSide })));
+        glass.renderOrder = 2; glass.name = 'Lookout glazing'; root.add(glass);
+      }
+      for (const core of plan.cylinders || []) {
+        const drum = track(new THREE.Mesh(new THREE.CylinderGeometry(core.radius, core.radius, core.height, 14)
+          .translate(core.x, core.y + core.height / 2, core.z), basic({ color: core.color })));
+        drum.name = 'Lookout lift core'; root.add(drum);
+      }
+      if (plan.panorama) {
+        const { drop: descent, buildings = [], water = [] } = plan.panorama;
+        const ground = plan.floorY + descent, origin = plan.origin;
+        if (!backgroundSaved) { savedBackground = scene.background; backgroundSaved = true; }
+        if (!fogSaved) { savedFog = scene.fog; fogSaved = true; }
+        scene.background = new THREE.Color(0xa9c2d2);
+        scene.fog = new THREE.Fog(0xd3dcda, 210, 700);
+        const skyGeometry = new THREE.SphereGeometry(1500, 24, 12), skyColors = [];
+        const skyPosition = skyGeometry.attributes.position, zenith = new THREE.Color(0x7fa9cf), haze = new THREE.Color(0xdde3d9);
+        for (let i = 0; i < skyPosition.count; i++) {
+          const lift = Math.max(0, skyPosition.getY(i) / 1500), tint = haze.clone().lerp(zenith, Math.pow(lift, .55));
+          skyColors.push(tint.r, tint.g, tint.b);
+        }
+        skyGeometry.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
+        const sky = track(new THREE.Mesh(skyGeometry, basic({ vertexColors: true, side: THREE.BackSide })));
+        sky.position.set(origin.x, plan.floorY, origin.z); sky.name = 'Canberra sky'; root.add(sky);
+        const terrain = track(new THREE.Mesh(new THREE.CircleGeometry(1480, 40).rotateX(-Math.PI / 2)
+          .translate(origin.x, ground, origin.z), basic({ color: 0x7d8768, fog: true })));
+        terrain.name = 'Canberra basin'; root.add(terrain);
+        if (water.length > 2) {
+          const shape = new THREE.Shape(water.map(([x, z]) => new THREE.Vector2(x, z)));
+          const lake = track(new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2)
+            .translate(origin.x, ground + 1.4, origin.z), basic({ color: 0x62899a, fog: true, side: THREE.DoubleSide })));
+          lake.name = 'Lake Burley Griffin'; root.add(lake);
+        }
+        if (buildings.length) {
+          const cityMaterial = new THREE.MeshLambertMaterial({ fog: true }); extrasMaterials.push(cityMaterial);
+          const city = track(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMaterial, buildings.length));
+          const pose = new THREE.Object3D(), tint = new THREE.Color();
+          buildings.forEach((building, index) => {
+            pose.position.set(origin.x + building.x, ground + building.height / 2, origin.z + building.z);
+            pose.scale.set(building.width, building.height, building.depth);
+            pose.updateMatrix(); city.setMatrixAt(index, pose.matrix);
+            city.setColorAt(index, tint.setHex(building.color));
+          });
+          city.name = 'Mapped Canberra skyline'; city.instanceMatrix.needsUpdate = true;
+          if (city.instanceColor) city.instanceColor.needsUpdate = true;
+          root.add(city);
+        }
+        // Two ridgelines close the horizon: the forested hills behind the city and
+        // the Brindabella silhouette beyond them. Both are original broad shapes.
+        for (const [radius, base, tint] of [[520, 44, 0x6d7d63], [780, 86, 0x76858a]]) {
+          const ridgeMaterial = new THREE.MeshBasicMaterial({ color: tint, fog: true }); extrasMaterials.push(ridgeMaterial);
+          const ridge = track(new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5), ridgeMaterial, 64));
+          const pose = new THREE.Object3D();
+          for (let i = 0; i < 64; i++) {
+            const angle = (i / 64) * Math.PI * 2 + Math.sin(i * 1.7) * .05;
+            const sway = Math.sin(i * 2.399) * .5 + .5, spread = .82 + Math.sin(i * .91) * .18;
+            pose.position.set(origin.x + Math.sin(angle) * radius * spread, ground - 4,
+              origin.z + Math.cos(angle) * radius * spread);
+            const height = base * (.4 + sway * 1.05);
+            pose.scale.set(radius * .13, height, radius * .13); pose.rotation.y = angle;
+            pose.updateMatrix(); ridge.setMatrixAt(i, pose.matrix);
+          }
+          ridge.name = 'Canberra ridgeline'; root.add(ridge);
+        }
+      }
+    }
     for (const geometry of pieces) geometry.dispose();
     const mesh = new THREE.Mesh(merged, material); mesh.name = `Interior ${plan.id}`; root.add(mesh);
-    Object.assign(stats, { active: 1, meshes: 1, draws: 1,
+    Object.assign(stats, { active: 1, meshes: 1 + extras.length, draws: 1 + extras.length,
       triangles: merged.index ? merged.index.count / 3 : merged.attributes.position.count / 3,
       furniture: plan.furniture.length });
+    for (const extra of extras) stats.triangles += extra.geometry?.index ? extra.geometry.index.count / 3 : (extra.geometry?.attributes?.position?.count || 0) / 3;
     roomTriangles = stats.triangles;
     if (plan.heist?.loot) {
       lootMarker = new THREE.Mesh(new THREE.OctahedronGeometry(.23), lootMaterial);

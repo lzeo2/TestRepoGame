@@ -403,6 +403,13 @@ and clearing wanted stars. The Capital Line parcel job keeps its symbol
 sequence and requires riding to the pickup stop and disembarking before payout.
 The shopfronts are fictional and placed by mapped public streets.
 
+Black Mountain Tower has a second, public doorway beside the archive shopfront.
+It opens a glazed octagonal lookout with a lift core, benches and telescopes.
+The room is original; the vista outside it is built from the map. Mapped
+footprints become the skyline, Lake Burley Griffin is drawn from its water
+polygon, and two ridgelines close the horizon. Compressed distances keep the
+whole basin inside the glass, so the view is interpretive rather than surveyed.
+
 The minimap hides ordinary points of interest at its default scale. Use its +
 control for local details or open the full map with M. Full-map pins appear at
 4×, and zoom reaches 48×. Close zoom draws nearby source geometry directly.

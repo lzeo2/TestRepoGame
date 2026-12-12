@@ -219,6 +219,27 @@ const guidance=createRouteGuidance();
 let guidanceRoute=null,guideState=null,airGuideState=null,followYoober=false,followCourier=false;
 let trafficView,trafficHeadlightsView,storefrontsView,shoppingView,campusView,civicView,noodleShopView,civicExtrasView;
 let streetEvents;
+
+// The lookout is its own doorway beside the tower's archive shopfront. It is a
+// separate interior, so the heist room keeps its original layout untouched.
+function towerLookoutEntries(map, siteList) {
+  const place = (map?.landmarks || []).find(item => item.id === 'black-mountain-tower');
+  const site = (siteList || []).find(item => item?.kind === 'tower');
+  if (!place || !site || typeof site.point !== 'function' || !Number.isFinite(site.yaw)) return [];
+  const front = site.point(0, 0);
+  if (!front || !Number.isFinite(front.x) || !Number.isFinite(front.z)) return [];
+  const inward = { x: place.x - front.x, z: place.z - front.z };
+  const length = Math.hypot(inward.x, inward.z) || 1;
+  const lateral = { x: -inward.z / length, z: inward.x / length };
+  return [{
+    id: 'interior-black-mountain-lookout',
+    name: 'Black Mountain Tower lookout',
+    x: front.x + lateral.x * 4.2,
+    z: front.z + lateral.z * 4.2,
+    yaw: site.yaw + Math.PI,
+    deckHeight: 78,
+  }];
+}
 let interiors,interiorScene,interiorView,indoorActorView,campaign,terrainSampler,gymEntry;
 let missionCheckpoint=null;
 const MISSION_FAILURE_HOLD=1.6,MISSION_FAILURE_FADE=.8;
@@ -4752,7 +4773,8 @@ async function boot() {
   gymEntry=gymEntries.find(entry=>entry.serviceId==='kingston-gym')||gymEntries[0];
   schoolEntry=createSchoolEntry(map);map.schoolEntry=schoolEntry;
   if(schoolEntry)map.searchPlaces.push({...schoolEntry,name:'Telopea after-hours wing',aliases:['Telopea Park School','school'],radius:12});
-  interiors=createInteriors(map,{heightAt:world.heightAt,stores:ALL_STORES,heistSites:heistSites.sites,publicEntries:[...CIVIC_INTERIOR_ENTRIES,...gymEntries,...(schoolEntry?[schoolEntry]:[])]});
+  const lookoutEntries=towerLookoutEntries(map,heistSites.sites);
+  interiors=createInteriors(map,{heightAt:world.heightAt,stores:ALL_STORES,heistSites:heistSites.sites,lookouts:lookoutEntries,publicEntries:[...CIVIC_INTERIOR_ENTRIES,...gymEntries,...(schoolEntry?[schoolEntry]:[])]});
   createParkedCars();
   map.storyHomes=selectStoryHomes(map,interiors.entries,{canApproach:pose=>!simulation.moveActor({...pose},0,0,.45).blocked,roadName:pose=>simulation.nearestRoad(pose.x,pose.z)?.road.name||''});
   missionLocations=createMissionGuide(interiors.entries,map.storyHomes);
